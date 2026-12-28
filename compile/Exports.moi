@@ -1,4 +1,5 @@
 package compile
+import mills.web.Mapping
 import mills.web.HttpRoute
 import mills.web.RouteSource
 import mills.web.PathPattern

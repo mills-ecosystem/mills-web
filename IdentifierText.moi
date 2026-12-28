@@ -1,4 +1,5 @@
 package mills.web
+import moilang.library.collections.array.Array
 
 public class IdentifierText {
     public static method alphabet(): int32[] {
@@ -20,10 +21,9 @@ public class IdentifierText {
         return bytesText(b)
     }
     public static method fixed(n: int64, width: int32, alphabet: int32[]): string {
-        var out: int32[] = []
+        let out = Array.filled(width,0)
         var x = n
-        var i = 0
-        while i < width { out.push(0) i = i + 1 }
+        var i = width
         while i > 0 {
             i = i - 1
             out[i] = alphabet[x % alphabet.len()]

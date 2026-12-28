@@ -1,0 +1,59 @@
+package sample
+import mills.core.Application
+import mills.di.Injector
+import mills.web.Mapping
+import mills.web.HttpRequest
+import mills.web.HttpResponse
+import mills.web.HttpRoute
+import mills.web.Router
+import moilang.library.net.http.HttpHeaders
+
+@Resource("/users")
+class Users {
+    private var service: UserService
+    public constructor(service: UserService) { this.service = service }
+
+    @GetMapping("/:id")
+    public method find(id: string): HttpResponse {
+        return HttpResponse.Ok(this.service.lookup(id))
+    }
+
+    @PostMapping("/")
+    public method create(request: HttpRequest): HttpResponse {
+        return HttpResponse.Ok(request.body)
+    }
+
+    @PutMapping("/:id:int32/:active:bool")
+    public method update(id: int32, active: bool): HttpResponse {
+        if id == 42 && active { return HttpResponse.NoContent }
+        return HttpResponse.BadRequest("Invalid update")
+    }
+}
+
+@Service
+class UserService {
+    private var store: UserRepository
+    public constructor(store: UserRepository) { this.store = store }
+    public method lookup(id: string): string { return this.store.read(id) }
+}
+
+@Repository
+class UserRepository {
+    public method read(id: string): string { return "User " + id }
+}
+
+func main(): int {
+    let router = Router()
+    if !WebApplication.install(router) { return 1 }
+    let app = Application()
+    if !app.register(router) || !app.start() { return 6 }
+    if WebApplication.install(router) { return 7 }
+    let headers = HttpHeaders()
+    if router.dispatch(HttpRequest("GET", "/users/ana", "", headers, "")).body() != "User ana" { return 2 }
+    if router.dispatch(HttpRequest("POST", "/users", "", headers, "new")).body() != "new" { return 3 }
+    if router.dispatch(HttpRequest("PUT", "/users/42/true", "", headers, "")).status() != 204 { return 4 }
+    if router.dispatch(HttpRequest("PUT", "/users/ana/true", "", headers, "")).status() != 404 { return 5 }
+    if !app.stop() { return 8 }
+    if router.dispatch(HttpRequest("GET", "/users/ana", "", headers, "")).status() != 503 { return 9 }
+    return 0
+}

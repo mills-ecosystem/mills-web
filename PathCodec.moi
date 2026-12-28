@@ -1,4 +1,5 @@
 package mills.web
+import moilang.library.collections.list.ArrayList
 import moilang.library.core.Option
 import moilang.library.math.Float64
 import mills.web.Uuid
@@ -80,7 +81,7 @@ public class PathCodec {
     }
     // Moi promotes signed arithmetic to int32 and has no int8(n) conversion.
     public static method numbers(): int8[] {
-        var narrow: int8[] = []
+        var narrow: ArrayList<int8> = ArrayList<int8>()
         let row0: int8[] = [-128, -127, -126, -125, -124, -123, -122, -121, -120, -119, -118, -117, -116, -115, -114, -113]
         for n in row0 { narrow.push(n) }
         let row1: int8[] = [-112, -111, -110, -109, -108, -107, -106, -105, -104, -103, -102, -101, -100, -99, -98, -97]
@@ -113,6 +114,6 @@ public class PathCodec {
         for n in row14 { narrow.push(n) }
         let row15: int8[] = [112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127]
         for n in row15 { narrow.push(n) }
-        return narrow
+        return narrow.snapshot()
     }
 }

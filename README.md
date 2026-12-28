@@ -1,4 +1,37 @@
 # Mills Web
+## Recursos e injeção por construtor
+
+O gerador em `mills.web.codegen` lê um arquivo de entrada Moi com as declarações da aplicação. [Users.moi.in](sample/Users.moi.in) contém o exemplo executável. [Sql.moi.in](sample/Sql.moi.in) liga a rota ao banco e verifica a leitura e a atualização com um driver de teste.
+
+```moi
+@Resource("/users")
+class Users {
+    private var service: UserService
+    public constructor(service: UserService) { this.service = service }
+
+    @GetMapping("/:id")
+    public method find(id: string): HttpResponse {
+        return HttpResponse.Ok(this.service.lookup(id))
+    }
+}
+```
+
+Use o Moil com suporte a `@CompilationTime`, `ParameterPack` e `moilang.properties`. A variável `MOIL` seleciona o executável e `MOIL_LIBRARY_ROOT` seleciona a biblioteca correspondente. Os exemplos usam os repositórios irmãos mills-core, mills-di e mills-persistence-database indicados nos arquivos de projeto.
+
+```sh
+./sample/check.sh
+./mills-generate sample/Users.moi.in > sample/Main.moi
+(cd sample && "${MOIL:-moil}" run Main.moi)
+```
+
+O gerador resolve `@Service`, `@Repository` e `@Resource` por tipo concreto, ordena os construtores e rejeita ciclos, dependências ausentes e tipos duplicados. Declare um construtor com parâmetros nomeados e tipos simples ou deixe a classe sem dependências. O compilador especializa as fábricas de `mills.di.Injector` e os callbacks de `mills.web.Mapping` via `@CompilationTime`. Cada chamada a `WebApplication.install(router)` cria uma instância por classe e registra um lote. Confira o retorno booleano. Com um parâmetro de construtor `Database`, passe a conexão em `WebApplication.install(router, db)`. O chamador continua responsável por ela.
+
+Há macros GetMapping, PostMapping, PutMapping, PatchMapping, DeleteMapping, HeadMapping e OptionsMapping. O sufixo `"/"` usa a raiz do recurso. Os parâmetros seguem os nomes e a ordem do caminho. `/:id` exige string, `/:id:int32` exige int32. Um último parâmetro HttpRequest é opcional. Veja os demais tipos em Variáveis de caminho. A validação dos valores da rede continua no Router.
+
+A geração é uma etapa explícita de build. Mantenha os modelos, recursos e serviços anotados na mesma entrada. O gerador não percorre imports nem interpreta expressões em argumentos das macros. No arquivo gerado, o Moil valida as macros e as chamadas. As APIs de registro direto continuam disponíveis.
+
+## Registro direto
+
 
 O pacote `mills.web` registra uma ou mais rotas em uma chamada a `Router.on(batch: HttpRoute...): bool`. Cada rota reúne método, caminho e um handler que recebe `HttpRequest` e devolve o enum `HttpResponse`.
 
@@ -177,3 +210,16 @@ mkdir -p build
 O registro valida os métodos e caminhos antes de indexá-los. Uma chave existente já tem formato válido. Quando não há correspondência, o roteador valida a entrada para distinguir 400 de 404 e 405.
 
 Na API de baixo nível, em três execuções alternadas após aquecimento, [Benchmark.moi](tests/Benchmark.moi) realizou 100 mil despachos POST em memória. A mediana de tempo real caiu de 2,82 s para 2,04 s no macOS ARM64 com Moil 0.0.0-dev e otimização speed. O teste reutiliza o pedido e cria uma resposta a cada chamada. Não inclui parsing de rede, TLS ou sockets.
+
+## Ciclo de vida com mills.core
+
+Router implementa mills.core.Component. Após instalar as rotas, registre o roteador em Application. A inicialização congela a tabela e a parada faz os despachos seguintes devolverem 503. O uso direto de dispatch continua inicializando o roteador no primeiro pedido.
+
+```moi
+let router = Router()
+if !WebApplication.install(router) { return 1 }
+let app = Application()
+if !app.register(router) || !app.start() { return 2 }
+// Execute o transporte HTTP aqui.
+if !app.stop() { return 3 }
+```

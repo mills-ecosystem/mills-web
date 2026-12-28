@@ -1,4 +1,5 @@
 package mills.web
+import moilang.library.collections.list.ArrayList
 import moilang.library.net.http.HttpHeaders
 import moilang.library.core.Option
 
@@ -27,12 +28,12 @@ public class Cookies {
             var i = 0
             while i < data.len() {
                 while i < data.len() && (data[i] == 32 || data[i] == 9) { i = i + 1 }
-                var key: int32[] = []
+                var key: ArrayList<int32> = ArrayList<int32>()
                 while i < data.len() && data[i] != 61 && data[i] != 59 { key.push(data[i]) i = i + 1 }
                 if i >= data.len() || data[i] != 61 { return none }
                 i = i + 1
-                let matchKey = bytesText(key) == name
-                var value: int32[] = []
+                let matchKey = bytesText(key.snapshot()) == name
+                var value: ArrayList<int32> = ArrayList<int32>()
                 while i < data.len() && data[i] != 59 {
                     if matchKey { value.push(data[i]) }
                     i = i + 1
@@ -40,7 +41,7 @@ public class Cookies {
                 if matchKey {
                     if found { return none }
                     found = true
-                    result = bytesText(value)
+                    result = bytesText(value.snapshot())
                     if !Cookies.validValue(result) { return none }
                 }
                 i = i + 1

@@ -1,0 +1,102 @@
+package sample
+import mills.di.Injector
+import mills.web.Mapping
+import mills.web.Router
+import mills.web.HttpRoute
+import mills.web.HttpRequest
+import mills.web.HttpResponse
+import moilang.library.net.http.HttpHeaders
+import moilang.library.database.RowMapper
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import moilang.library.database.DriverCapabilities
+import moilang.library.database.DriverConnection
+import moilang.library.database.DriverStatement
+import moilang.library.database.CommandResult
+import moilang.library.database.Transaction
+import moilang.library.database.Database
+import moilang.library.database.Row
+import moilang.library.database.SqlValue
+import moilang.library.database.DatabaseError
+import moilang.library.core.Result
+
+class User {
+    public var id: int64
+    public var fullName: string
+}
+
+@Repository
+class Accounts {
+    private var db: Database
+    public constructor(db: Database) { this.db = db }
+    @Query("find", "SELECT User::id, User::fullName FROM users WHERE userId::int64 = User::id", "postgresql")
+    @Query("rename", "UPDATE users SET full_name = name::string WHERE id = userId::int64 RETURNING User::id, User::fullName", "postgresql")
+}
+
+@Resource("/users")
+class UserResource {
+    private var accounts: Accounts
+    public constructor(accounts: Accounts) { this.accounts = accounts }
+    @GetMapping("/:id:int32")
+    public method find(id: int32): HttpResponse {
+        let empty: Accounts_findRow[] = []
+        let rows = this.accounts.find(id).valueOr(empty)
+        if rows.len() == 0 { return HttpResponse.NotFound("missing") }
+        return HttpResponse.Ok(rows[0].fullName)
+    }
+}
+
+// Exercise the actual Database.prepare/query boundary without a network connection.
+class Statement: DriverStatement {
+    public var command: string
+    public method query(params: SqlValue[]): Result<Row[], DatabaseError> {
+        let item = Row()
+        item.add("fullName", SqlValue.text("O'Neil"))
+        item.add("id", SqlValue.int64(42))
+        if command == "SELECT \"id\" AS \"id\", \"full_name\" AS \"fullName\" FROM users WHERE $1 = \"id\"" && params.len() == 1 && params[0].asInt64().valueOr(0) == 42 {
+            return Success<Row[]>([item])
+        }
+        if command == "UPDATE users SET full_name = $1 WHERE id = $2 RETURNING \"id\" AS \"id\", \"full_name\" AS \"fullName\"" && params.len() == 2 && params[0].asText().valueOr("") == "O'Neil" && params[1].asInt64().valueOr(0) == 42 {
+            return Success<Row[]>([item])
+        }
+        return Failure<DatabaseError>(DatabaseError("query", 1, "unexpected bindings"))
+    }
+    public method execute(params: SqlValue[]): Result<CommandResult, DatabaseError> {
+        return Failure<DatabaseError>(DatabaseError("execute", 2, "unexpected write"))
+    }
+    public method close(): Result<void, DatabaseError> { return Success<void>() }
+}
+class Tx: Transaction {
+    public method begin(): Result<void, DatabaseError> { return Success<void>() }
+    public method commit(): Result<void, DatabaseError> { return Success<void>() }
+    public method rollback(): Result<void, DatabaseError> { return Success<void>() }
+}
+class Connection: DriverConnection {
+    public method prepare(sql: string): Result<DriverStatement, DatabaseError> {
+        let statement: DriverStatement = Statement(sql)
+        return Success<DriverStatement>(statement)
+    }
+    public method transaction(): Transaction { return Tx() }
+    public method executeDdl(sql: string): Result<CommandResult, DatabaseError> {
+        return Failure<DatabaseError>(DatabaseError("ddl", 3, "unexpected DDL"))
+    }
+    public method ping(): Result<void, DatabaseError> { return Success<void>() }
+    public method close(): Result<void, DatabaseError> { return Success<void>() }
+}
+func main(): int {
+    let db = Database(Connection(), DriverCapabilities(false, false, false, true, false, false))
+    let router = Router()
+    if !WebApplication.install(router, db) { return 4 }
+    if router.dispatch(HttpRequest("GET", "/users/42", "", HttpHeaders(), "")).body() != "O'Neil" { return 5 }
+    let accounts = Accounts(db)
+    let found = accounts.find(42)
+    if !found.isSuccess() { return 1 }
+    let empty: Accounts_findRow[] = []
+    let rows = found.valueOr(empty)
+    if rows.len() != 1 || rows[0].id != 42 || rows[0].fullName != "O'Neil" { return 2 }
+    let changed = accounts.rename("O'Neil", 42)
+    let none: Accounts_renameRow[] = []
+    let updates = changed.valueOr(none)
+    if updates.len() != 1 || updates[0].fullName != "O'Neil" { return 3 }
+    return 0
+}

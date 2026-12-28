@@ -1,4 +1,5 @@
 package mills.web
+import moilang.library.collections.list.ArrayList
 import moilang.library.net.http.HttpHeaders
 import moilang.library.core.Option
 import mills.web.PathCodec
@@ -21,38 +22,38 @@ public class HttpRequest {
         headers = fields
         body = content
     }
-    private var variables: PathVariable[] = []
+    private var variables: ArrayList<PathVariable> = ArrayList<PathVariable>()
     public method clearPathVariables(): void {
-        if variables.len() > 0 { variables = [] }
+        if this.variables.count() > 0 { variables = ArrayList<PathVariable>() }
     }
     public method bindInt8(name: string, value: int8): void {
-        variables.push(PathVariable.AsInt8(name,value))
+        this.variables.add(PathVariable.AsInt8(name,value))
     }
     public method bindString(name: string, value: string, types: string...): bool {
         if types.len() > 1 { return false }
         var kind = "string"
         if types.len() == 1 { kind = types[0] }
-        if kind == "string" { variables.push(PathVariable.AsString(name,value)) }
+        if kind == "string" { this.variables.add(PathVariable.AsString(name,value)) }
         else if kind == "ulid" {
             let parsed = Ulid.parse(value)
             if parsed.isNone() { return false }
-            variables.push(PathVariable.AsUlid(name,parsed.take()))
+            this.variables.add(PathVariable.AsUlid(name,parsed.take()))
         } else if kind == "tsid" {
             let parsed = Tsid.parse(value)
             if parsed.isNone() { return false }
-            variables.push(PathVariable.AsTsid(name,parsed.take()))
+            this.variables.add(PathVariable.AsTsid(name,parsed.take()))
         }
         else if kind == "uuid" {
             let parsed = Uuid.parse(value)
             if parsed.isNone() { return false }
-            variables.push(PathVariable.AsUuid(name,parsed.take()))
+            this.variables.add(PathVariable.AsUuid(name,parsed.take()))
         } else if kind == "float" || kind == "float64" {
             let parsed = PathCodec.decimal(value)
             if parsed.isNone() { return false }
-            variables.push(PathVariable.AsFloat64(name,parsed.take()))
+            this.variables.add(PathVariable.AsFloat64(name,parsed.take()))
         } else if kind == "bool" {
             if value != "true" && value != "false" { return false }
-            variables.push(PathVariable.AsBool(name,value == "true"))
+            this.variables.add(PathVariable.AsBool(name,value == "true"))
         } else if kind == "int32" || kind == "int8" {
             let parsed = PathCodec.integer(value)
             if parsed.isNone() { return false }
@@ -61,12 +62,12 @@ public class HttpRequest {
                 if n < -128 || n > 127 { return false }
                 let narrow = PathCodec.numbers()
                 bindInt8(name,narrow[n + 128])
-            } else { variables.push(PathVariable.AsInt32(name,n)) }
+            } else { this.variables.add(PathVariable.AsInt32(name,n)) }
         } else { return false }
         return true
     }
     public method pathInt8(name: string): Option<int8> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsInt8(key,value) -> { if key == name { return Option.of<int8>(value) } },
                 _ -> {}
@@ -75,7 +76,7 @@ public class HttpRequest {
         return Option<int8>()
     }
     public method pathInt32(name: string): Option<int32> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsInt32(key,value) -> { if key == name { return Option.of<int32>(value) } },
                 _ -> {}
@@ -84,7 +85,7 @@ public class HttpRequest {
         return Option<int32>()
     }
     public method pathFloat64(name: string): Option<Float64> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsFloat64(key,value) -> { if key == name { return Option.of<Float64>(value) } },
                 _ -> {}
@@ -93,7 +94,7 @@ public class HttpRequest {
         return Option<Float64>()
     }
     public method pathBool(name: string): Option<bool> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsBool(key,value) -> { if key == name { return Option.of<bool>(value) } },
                 _ -> {}
@@ -102,7 +103,7 @@ public class HttpRequest {
         return Option<bool>()
     }
     public method pathUlid(name: string): Option<Ulid> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsUlid(key,value) -> { if key == name { return Option.of<Ulid>(value) } },
                 _ -> {}
@@ -111,7 +112,7 @@ public class HttpRequest {
         return Option<Ulid>()
     }
     public method pathTsid(name: string): Option<Tsid> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsTsid(key,value) -> { if key == name { return Option.of<Tsid>(value) } },
                 _ -> {}
@@ -120,7 +121,7 @@ public class HttpRequest {
         return Option<Tsid>()
     }
     public method pathUuid(name: string): Option<Uuid> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsUuid(key,value) -> { if key == name { return Option.of<Uuid>(value) } },
                 _ -> {}
@@ -129,7 +130,7 @@ public class HttpRequest {
         return Option<Uuid>()
     }
     public method pathString(name: string): Option<string> {
-        for item in variables {
+        for item in this.variables.snapshot() {
             match item {
                 PathVariable.AsString(key,value) -> { if key == name { return Option.of<string>(value) } },
                 _ -> {}

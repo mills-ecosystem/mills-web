@@ -1,4 +1,7 @@
 package mills.web
+import mills.core.Component
+import moilang.library.collections.list.ArrayList
+import moilang.library.collections.array.Array
 import mills.web.HttpRoute
 import mills.web.PathPattern
 import mills.web.PathCodec
@@ -23,7 +26,9 @@ private class Route {
     }
 }
 
-public class Router {
+public class Router : Component {
+    private var routeBuilder: Array<Route> = Array<Route>()
+    private var patternBuilder: Array<PathPattern> = Array<PathPattern>()
     private var routes: Route[] = []
     private var patterns: PathPattern[] = []
     private var narrow: int8[] = []
@@ -31,6 +36,7 @@ public class Router {
     private var index: HashMap<string,int32>
     private var allowed: HashMap<string,string>
     private var frozen: bool = false
+    private var stopped: bool = false
     private var logs: Logger[] = []
     public method withLogger(logger: Logger): Router {
         if !frozen { logs = [logger] }
@@ -57,8 +63,9 @@ public class Router {
         if frozen || batch.len() == 0 { return false }
         // Check the entire batch before changing either dispatch index.
         let seen = HashMap<string,int32>((key: string) -> Router.hash(key))
-        var keys: string[] = []
-        var pending: PathPattern[] = []
+        let keys = Array.filled(batch.len(),"")
+        var count = 0
+        let pending = ArrayList<PathPattern>()
         for route in batch {
             if !valid(route.verb,route.path) { return false }
             var key = route.verb + " " + route.path
@@ -66,26 +73,27 @@ public class Router {
                 let pattern = PathPattern(route.verb,route.path)
                 if pattern.shape == "" { return false }
                 key = "@" + route.verb + " " + pattern.shape
-                pattern.slot = routes.len() + keys.len()
+                pattern.slot = this.routeBuilder.count() + count
                 pending.push(pattern)
             }
             if this.index.contains(key) || this.dynamicIndex.contains(key) || seen.contains(key) { return false }
-            seen.put(key,keys.len())
-            keys.push(key)
+            seen.put(key,count)
+            keys[count] = key
+            count = count + 1
         }
         var i = 0
         for route in batch {
             if Strings.startsWith(keys[i],"@") {
-                this.dynamicIndex.put(keys[i],routes.len())
-                routes.push(Route(adapt(route)))
+                this.dynamicIndex.put(keys[i],this.routeBuilder.count())
+                this.routeBuilder.append(Route(adapt(route)))
             } else { insert(keys[i],route.verb,route.path,adapt(route)) }
             i = i + 1
         }
-        for pattern in pending {
+        for pattern in pending.snapshot() {
             if narrow.len() == 0 && pattern.numeric { narrow = PathCodec.numbers() }
             pattern.next = this.dynamicIndex.get("#" + pattern.bucket,-1)
-            this.dynamicIndex.put("#" + pattern.bucket,patterns.len())
-            patterns.push(pattern)
+            this.dynamicIndex.put("#" + pattern.bucket,this.patternBuilder.count())
+            this.patternBuilder.append(pattern)
         }
         return true
     }
@@ -101,8 +109,8 @@ public class Router {
         return true
     }
     private method insert(key: string, verb: string, path: string, callback: func(HttpRequest) -> Response): void {
-        this.index.put(key,routes.len())
-        routes.push(Route(callback))
+        this.index.put(key,this.routeBuilder.count())
+        this.routeBuilder.append(Route(callback))
         var methods = this.allowed.get(path,"")
         if methods != "" { methods = methods + ", " }
         this.allowed.put(path,methods + verb)
@@ -128,9 +136,23 @@ public class Router {
         }
         return response
     }
+    public method start(): bool {
+        if stopped { return false }
+        if !frozen {
+            routes = this.routeBuilder.takeElements()
+            patterns = this.patternBuilder.takeElements()
+            frozen = true
+        }
+        return true
+    }
+    public method stop(): bool {
+        if !frozen { return false }
+        stopped = true
+        return true
+    }
     private method routeRequest(req: HttpRequest): Response {
-        frozen = true
         req.clearPathVariables()
+        if stopped || (!frozen && !start()) { return Response(503,"") }
         var slot = this.index.get(req.verb + " " + req.path,-1)
         if slot < 0 {
             // Registered keys contain exactly one space.

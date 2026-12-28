@@ -1,4 +1,5 @@
 package mills.web
+import moilang.library.collections.list.ArrayList
 import mills.web.PathPattern
 import moilang.library.meta.MetaNames
 
@@ -6,8 +7,8 @@ import moilang.library.meta.MetaNames
 public class RouteSource {
     private var declarations: string = ""
     private var factories: string = ""
-    private var names: string[] = []
-    private var shapes: string[] = []
+    private var names: ArrayList<string> = ArrayList<string>()
+    private var shapes: ArrayList<string> = ArrayList<string>()
     public var error: string = ""
 
     private method fail(reason: string): bool {
@@ -27,10 +28,10 @@ public class RouteSource {
         let pattern = PathPattern(verb,path)
         if pattern.shape == "" { return fail("Invalid path variables for " + name) }
         let key = verb + " " + pattern.shape
-        for existing in shapes { if existing == key { return fail("Duplicate route " + name) } }
-        for existing in names { if existing == name { return fail("Duplicate name " + name) } }
-        shapes.push(key)
-        names.push(name)
+        for existing in this.shapes.snapshot() { if existing == key { return fail("Duplicate route " + name) } }
+        for existing in this.names.snapshot() { if existing == name { return fail("Duplicate name " + name) } }
+        this.shapes.push(key)
+        this.names.push(name)
         var fields = ""
         var init = ""
         var i = 0

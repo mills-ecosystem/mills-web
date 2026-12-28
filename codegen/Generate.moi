@@ -1,0 +1,388 @@
+package mills.web.codegen
+import mills.persistence.database.SqlTemplate
+import moilang.library.collections.list.ArrayList
+import moilang.library.runtime.files.Files
+import moilang.library.runtime.environment.Environment
+import moilang.library.io.Console
+import moilang.library.meta.MetaNames
+import mills.web.PathPattern
+import mills.web.RouteSource
+
+// Skip comments and keep strings opaque, including punctuation in method bodies.
+class Tokens {
+    private var sqlSource: SqlTemplate = SqlTemplate()
+    private var mappers: string = ""
+    public var hasQueries: bool = false
+    public var failure: string = ""
+    private method literal(token: string): string {
+        let b = textBytes(token)
+        if b.len() < 2 || b[0] != 34 { return "" }
+        let out = ArrayList<int32>()
+        var i = 1
+        while i < b.len() - 1 {
+            if b[i] == 92 {
+                i = i + 1
+                if b[i] != 34 { return "" }
+            }
+            out.add(b[i])
+            i = i + 1
+        }
+        return bytesText(out.snapshot())
+    }
+    private method query(fields: string[]): string {
+        failure = "Expected @Query(name, sql[, dialect])"
+        if fields.len() != 5 && fields.len() != 7 { return "" }
+        if fields[0] != "(" || fields[2] != "," { return "" }
+        var dialect = "sqlite"
+        if fields.len() == 7 {
+            if fields[4] != "," { return "" }
+            dialect = literal(fields[5])
+        }
+        let sql = sqlSource
+        let methodText = sql.emit(literal(fields[1]), literal(fields[3]), dialect)
+        mappers = mappers + sql.mapper
+        failure = sql.error
+        return methodText
+    }
+    public var words: string[] = []
+    public var source: string = ""
+    public var pos: int32 = 0
+    private method identifier(c: int32): bool {
+        return c == 95 || (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+    }
+    public method scan(input: string): bool {
+        if !tokenize(input, false) { return false }
+        if !hasQueries { return true }
+        var depth = 0
+        var model = ""
+        var i = 0
+        while i < words.len() {
+            if depth == 0 && words[i] == "class" && i + 1 < words.len() { model = words[i + 1] }
+            if words[i] == "{" { depth = depth + 1 }
+            if words[i] == "}" { depth = depth - 1 if depth == 0 { model = "" } }
+            if depth == 1 && model != "" && i + 4 < words.len() && words[i] == "public" && words[i + 1] == "var" && words[i + 3] == ":" {
+                this.sqlSource.field(model, words[i + 2], words[i + 4])
+            }
+            i = i + 1
+        }
+        return tokenize(input, true)
+    }
+    private method tokenize(input: string, generate: bool): bool {
+        let data = textBytes(input)
+        let result = ArrayList<string>()
+        let output = ArrayList<int32>()
+        var service = false
+        var repository = false
+        var resource = false
+        var reading = false
+        var afterClass = false
+        var fields = ArrayList<string>()
+        var i = 0
+        while i < data.len() {
+            let start = i
+            let c = data[i]
+            i = i + 1
+            var skip = c <= 32
+            var generated = ""
+            if c == 47 && i < data.len() && data[i] == 47 {
+                while i < data.len() && data[i] != 10 { i = i + 1 }
+                skip = true
+            } else if c == 47 && i < data.len() && data[i] == 42 {
+                i = i + 1
+                while i + 1 < data.len() && (data[i] != 42 || data[i + 1] != 47) { i = i + 1 }
+                if i + 1 >= data.len() { return false }
+                i = i + 2
+                skip = true
+            } else if c == 34 || c == 39 {
+                while i < data.len() && data[i] != c {
+                    if data[i] == 92 { i = i + 1 }
+                    i = i + 1
+                }
+                if i >= data.len() { return false }
+                i = i + 1
+            } else if identifier(c) || c == 64 {
+                while i < data.len() && identifier(data[i]) { i = i + 1 }
+            }
+            if !skip {
+                let part = ArrayList<int32>()
+                var j = start
+                while j < i { part.add(data[j]) j = j + 1 }
+                let word = bytesText(part.snapshot())
+                if reading {
+                    fields.add(word)
+                    if word == ")" {
+                        if generate {
+                            generated = query(fields.snapshot())
+                            if generated == "" { return false }
+                        }
+                        reading = false
+                        hasQueries = true
+                    }
+                } else {
+                    result.add(word)
+                    if afterClass { this.sqlSource.owner = word }
+                    afterClass = word == "class"
+                    if word == "@Query" { reading = true fields = ArrayList<string>() }
+                }
+                // Keep class macro declarations next to their first use for the project indexer.
+                var declaration = ""
+                if word == "@Service" && !service { declaration = "macro Service() on class\n" service = true }
+                if word == "@Repository" && !repository { declaration = "macro Repository() on class\n" repository = true }
+                if word == "@Resource" && !resource { declaration = "macro Resource(path: string) on class\n" resource = true }
+                for b in textBytes(declaration) { output.add(b) }
+            }
+            var k = start
+            while k < i { output.add(data[k]) k = k + 1 }
+            if generated != "" { for b in textBytes(generated) { output.add(b) } }
+        }
+        if reading { return false }
+        source = bytesText(output.snapshot()) + mappers
+        words = result.snapshot()
+        return true
+    }
+    public method peek(): string {
+        if pos >= words.len() { return "" }
+        return words[pos]
+    }
+    public method take(): string {
+        let value = peek()
+        pos = pos + 1
+        return value
+    }
+    public method accept(word: string): bool {
+        if peek() != word { return false }
+        pos = pos + 1
+        return true
+    }
+    public method path(): string {
+        if !accept("(") { return "" }
+        let bytes = textBytes(take())
+        if !accept(")") || bytes.len() < 3 || bytes[0] != 34 || bytes[1] != 47 { return "" }
+        let out = ArrayList<int32>()
+        var i = 1
+        while i < bytes.len() - 1 { out.add(bytes[i]) i = i + 1 }
+        return bytesText(out.snapshot())
+    }
+}
+
+class Bean {
+    public var name: string = ""
+    public var dependencies: string[] = []
+    public var labels: string = ""
+    public var signature: string = ""
+    public var ready: bool = false
+    public var constructorSeen: bool = false
+    public method read(input: Tokens): bool {
+        if constructorSeen || !input.accept("(") { return false }
+        constructorSeen = true
+        let types = ArrayList<string>()
+        if input.accept(")") { return true }
+        while input.peek() != "" {
+            let label = input.take()
+            if !MetaNames.isIdentifier(label) || !input.accept(":") { return false }
+            let kind = input.take()
+            if !MetaNames.isIdentifier(kind) { return false }
+            if labels != "" { labels = labels + "," signature = signature + " " }
+            labels = labels + label
+            signature = signature + "<" + label + ":" + kind + ">"
+            types.add(kind)
+            if input.accept(")") { dependencies = types.snapshot() return true }
+            if !input.accept(",") { return false }
+        }
+        return false
+    }
+}
+
+func verbOf(tag: string): string {
+    if tag == "@GetMapping" { return "GET" }
+    if tag == "@PostMapping" { return "POST" }
+    if tag == "@PutMapping" { return "PUT" }
+    if tag == "@PatchMapping" { return "PATCH" }
+    if tag == "@DeleteMapping" { return "DELETE" }
+    if tag == "@HeadMapping" { return "HEAD" }
+    if tag == "@OptionsMapping" { return "OPTIONS" }
+    return ""
+}
+
+class ApplicationSource {
+    private var external: string = ""
+    private var queries: bool = false
+    private var beans: ArrayList<Bean> = ArrayList<Bean>()
+    private var checks: RouteSource = RouteSource()
+    private var setup: string = ""
+    private var handlers: string = ""
+    private var routes: string = ""
+    public var error: string = ""
+
+    private method route(input: Tokens, owner: string, base: string, verb: string): bool {
+        let suffix = input.path()
+        if suffix == "" || !input.accept("public") || !input.accept("method") { return false }
+        let name = input.take()
+        let key = owner + "_" + name
+        var path = base + suffix
+        if base == "/" { path = suffix }
+        else if suffix == "/" { path = base }
+        if !MetaNames.isIdentifier(name) || !this.checks.add(key, verb, path) {
+            error = key + " " + this.checks.error
+            return false
+        }
+        error = key + " expected parameters for " + path
+        if !input.accept("(") { return false }
+        let pattern = PathPattern(verb, path)
+        var templatePath = ""
+        var args = ""
+        var params = "millsRequest"
+        var values = "millsInput"
+        var i = 0
+        while i < pattern.size() {
+            let label = pattern.segment(i)
+            let kind = pattern.typeName(i)
+            if kind == "" { templatePath = templatePath + "/" + label }
+            else {
+                if args != "" && !input.accept(",") { return false }
+                if !input.accept(label) || !input.accept(":") { return false }
+                let ty = input.take()
+                var getter = "pathString"
+                if ty == "int32" { getter = "pathInt32" }
+                else if ty == "int8" { getter = "pathInt8" }
+                else if ty == "bool" { getter = "pathBool" }
+                else if ty == "Float64" { getter = "pathFloat64" }
+                else if ty == "Uuid" { getter = "pathUuid" }
+                else if ty == "Ulid" { getter = "pathUlid" }
+                else if ty == "Tsid" { getter = "pathTsid" }
+                else if ty != "string" { return false }
+                var expected = kind
+                if kind == "float64" { expected = "Float64" }
+                if kind == "uuid" { expected = "Uuid" }
+                if kind == "ulid" { expected = "Ulid" }
+                if kind == "tsid" { expected = "Tsid" }
+                if ty != expected { return false }
+                templatePath = templatePath + "/:" + label + ":" + ty
+                if args != "" { args = args + "," }
+                args = args + label
+                params = params + "," + label
+                values = values + ",millsInput." + getter + "(\"" + label + "\").take()"
+            }
+            i = i + 1
+        }
+        if !input.accept(")") {
+            if args != "" {
+                if !input.accept(",") { return false }
+                args = args + ","
+            }
+            if !MetaNames.isIdentifier(input.take()) || !input.accept(":") || !input.accept("HttpRequest") || !input.accept(")") { return false }
+            args = args + "millsRequest"
+        }
+        if !input.accept(":") || !input.accept("HttpResponse") { return false }
+        handlers = handlers + "        let handle" + key + " = Mapping.bind(\"" + templatePath + "\", (" + params + ") -> bean" + owner + "." + name + "(" + args + "))\n"
+        if routes != "" { routes = routes + ",\n" }
+        routes = routes + "            HttpRoute." + verb + "(\"" + path + "\", (millsInput: HttpRequest) -> handle" + key + "(" + values + "))"
+        return true
+    }
+
+    public method collect(input: Tokens): bool {
+        queries = input.hasQueries
+        var repository = false
+        var depth = 0
+        var base = ""
+        var bean = Bean()
+        while input.peek() != "" {
+            let word = input.take()
+            if word == "{" { depth = depth + 1 }
+            else if word == "}" {
+                depth = depth - 1
+                if depth == 0 { base = "" bean = Bean() }
+            } else if word == "@Service" || word == "@Repository" || word == "@Resource" {
+                error = "Invalid declaration " + word
+                repository = word == "@Repository"
+                if depth != 0 { return false }
+                if word == "@Resource" {
+                    base = input.path()
+                    if base == "" { return false }
+                }
+                input.accept("public")
+                if !input.accept("class") { return false }
+                bean.name = input.take()
+                if !MetaNames.isIdentifier(bean.name) { return false }
+                for previous in this.beans.snapshot() {
+                    if previous.name == bean.name { error = "Duplicate bean " + bean.name return false }
+                }
+                this.beans.add(bean)
+            } else if depth == 1 && bean.name != "" && word == "constructor" {
+                error = "Invalid constructor " + bean.name
+                if !bean.read(input) { return false }
+            } else if word == "@Query" {
+                error = "@Query requires a repository"
+                if depth != 1 || !repository || bean.name == "" { return false }
+            } else if verbOf(word) != "" {
+                error = "Invalid mapping " + word
+                if depth != 1 || base == "" || !route(input, bean.name, base, verbOf(word)) { return false }
+            }
+        }
+        error = "Expected a resource with at least one mapping"
+        return depth == 0 && (routes != "" || queries)
+    }
+
+    public method wire(): bool {
+        let all = this.beans.snapshot()
+        var remaining = all.len()
+        while remaining > 0 {
+            let before = remaining
+            for item in all {
+                if !item.ready {
+                    var wait = false
+                    var args = ""
+                    for kind in item.dependencies {
+                        var found = false
+                        if kind == "Database" { external = ", beanDatabase: Database" found = true }
+                        for candidate in all {
+                            if candidate.name == kind {
+                                found = true
+                                if !candidate.ready { wait = true error = "Dependency cycle at " + item.name + " -> " + kind }
+                            }
+                        }
+                        if !found { error = "Missing dependency " + item.name + " -> " + kind return false }
+                        if args != "" { args = args + "," }
+                        args = args + "bean" + kind
+                    }
+                    if !wait {
+                        let name = item.name
+                        var creation = name + "()"
+                        if args != "" {
+                            setup = setup + "        let make" + name + " = Injector.inject<" + name + ">(\"" + item.signature + "\", (" + item.labels + ") -> " + name + "(" + item.labels + "))\n"
+                            creation = "make" + name + "(" + args + ")"
+                        }
+                        setup = setup + "        let bean" + name + " = " + creation + "\n"
+                        item.ready = true
+                        remaining = remaining - 1
+                    }
+                }
+            }
+            if before == remaining { return false }
+        }
+        return true
+    }
+    public method emit(): string {
+        var definitions = ""
+        if queries {
+            definitions = "macro Query(name: string, sql: string, dialect: string = \"sqlite\") on method\n"
+            if routes == "" { return "\n" + definitions }
+        }
+        for prefix in ["Get", "Post", "Put", "Patch", "Delete", "Head", "Options"] {
+            definitions = definitions + "macro " + prefix + "Mapping(path: string) on method\n"
+        }
+        return "\n" + definitions + "\npublic class WebApplication {\n    public static method install(router: Router" + external + "): bool {\n" + setup + handlers +
+            "        return router.on(\n" + routes + "\n        )\n    }\n}\n"
+    }
+}
+
+func main(): int {
+    let args = Environment.arguments()
+    if args.len() != 1 { Console.printline("Expected an application source file") return 1 }
+    let input = Tokens()
+    if !input.scan(Files.readText(args[0])) { Console.printline("Invalid source " + args[0] + " " + input.failure) return 1 }
+    let app = ApplicationSource()
+    if !app.collect(input) || !app.wire() { Console.printline(args[0] + ": " + app.error) return 1 }
+    Console.print(input.source + app.emit())
+    return 0
+}

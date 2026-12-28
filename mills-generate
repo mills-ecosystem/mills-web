@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 1 ] || { echo 'usage: mills-generate Application.moi.in' >&2; exit 2; }
+compiler=${MOIL:-moil}
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 2' HUP INT TERM
+(cd "$root/codegen" && "$compiler" build Generate.moi -o "$work/gen.mlbc") >&2
+if "$compiler" "$work/gen.mlbc" run "$1" > "$work/source"; then
+    cat "$work/source"
+else
+    cat "$work/source" >&2
+    exit 1
+fi

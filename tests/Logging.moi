@@ -1,4 +1,5 @@
 package tests
+import moilang.library.collections.list.ArrayList
 import mills.web.Router
 import mills.web.Response
 import mills.web.HttpRequest
@@ -7,8 +8,8 @@ import moilang.library.logging.Logger
 import moilang.library.logging.LogLevel
 import moilang.library.logging.LogSink
 class Capture : LogSink {
-    public var messages: string[] = []
-    public method writeEvent(level: int32, message: string): void { messages.push(message) }
+    public var messages: ArrayList<string> = ArrayList<string>()
+    public method writeEvent(level: int32, message: string): void { this.messages.add(message) }
 }
 func main(): int {
     let sink = Capture()
@@ -18,6 +19,7 @@ func main(): int {
     fields.add("Authorization","Bearer private")
     router.dispatch(HttpRequest("GET","/ok","",fields,""))
     router.dispatch(HttpRequest("GET","/private","token=secret",fields,"secret"))
-    if sink.messages.len() != 1 || sink.messages[0] != "mills.web.response status=404" { return 1 }
+    let messages = sink.messages.snapshot()
+    if messages.len() != 1 || messages[0] != "mills.web.response status=404" { return 1 }
     return 0
 }

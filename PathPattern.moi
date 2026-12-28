@@ -1,4 +1,6 @@
 package mills.web
+import moilang.library.collections.list.ArrayList
+import moilang.library.collections.array.Array
 import moilang.library.meta.MetaNames
 import moilang.library.text.Strings
 import mills.web.HttpRequest
@@ -19,19 +21,19 @@ public class PathPattern {
     private var kinds: int32[] = []
 
     public static method split(path: string): string[] {
-        var result: string[] = []
-        var word: int32[] = []
+        var result: ArrayList<string> = ArrayList<string>()
+        var word: ArrayList<int32> = ArrayList<int32>()
         let bytes = textBytes(path)
         var i = 1
         while i < bytes.len() {
             if bytes[i] == 47 {
-                result.push(bytesText(word))
-                word = []
+                result.push(bytesText(word.snapshot()))
+                word = ArrayList<int32>()
             } else { word.push(bytes[i]) }
             i = i + 1
         }
-        result.push(bytesText(word))
-        return result
+        result.push(bytesText(word.snapshot()))
+        return result.snapshot()
     }
     public constructor(methodName: string, path: string) {
         verb = methodName
@@ -53,54 +55,60 @@ public class PathPattern {
     private method parse(path: string): void {
         if !Strings.startsWith(path,"/") { return }
         var key = ""
-        for part in PathPattern.split(path) {
+        let segments = PathPattern.split(path)
+        parts = Array.filled(segments.len(),"")
+        kinds = Array.filled(segments.len(),0)
+        var pos = 0
+        for part in segments {
             if !Strings.startsWith(part,":") {
-                if kinds.len() == 0 { bucket = "/" + part }
+                if pos == 0 { bucket = "/" + part }
                 key = key + "/" + part
-                kinds.push(9)
-                parts.push(part)
+                kinds[pos] = 9
+                parts[pos] = part
+                pos = pos + 1
             } else {
                 let bytes = textBytes(part)
-                var name: int32[] = []
+                var name: ArrayList<int32> = ArrayList<int32>()
                 var i = 1
                 while i < bytes.len() && bytes[i] != 58 {
                     name.push(bytes[i])
                     i = i + 1
                 }
-                let label = bytesText(name)
+                let label = bytesText(name.snapshot())
                 if !MetaNames.isIdentifier(label) { return }
                 var j = 0
-                while j < kinds.len() {
+                while j < pos {
                     if kinds[j] != 9 && parts[j] == label { return }
                     j = j + 1
                 }
                 if part == ":" + label + ":int8" {
-                    kinds.push(4)
+                    kinds[pos] = 4
                     numeric = true
                     key = key + "/:int8"
                 } else if part == ":" + label + ":int32" {
-                    kinds.push(3)
+                    kinds[pos] = 3
                     key = key + "/:int32"
                 } else if part == ":" + label + ":float" || part == ":" + label + ":float64" {
-                    kinds.push(2)
+                    kinds[pos] = 2
                     key = key + "/:float64"
                 } else if part == ":" + label + ":bool" {
-                    kinds.push(5)
+                    kinds[pos] = 5
                     key = key + "/:bool"
                 } else if part == ":" + label + ":uuid" {
-                    kinds.push(6)
+                    kinds[pos] = 6
                     key = key + "/:uuid"
                 } else if part == ":" + label + ":ulid" {
-                    kinds.push(7)
+                    kinds[pos] = 7
                     key = key + "/:ulid"
                 } else if part == ":" + label + ":tsid" {
-                    kinds.push(8)
+                    kinds[pos] = 8
                     key = key + "/:tsid"
                 } else if part == ":" + label || part == ":" + label + ":string" {
-                    kinds.push(1)
+                    kinds[pos] = 1
                     key = key + "/:string"
                 } else { return }
-                parts.push(label)
+                parts[pos] = label
+                pos = pos + 1
             }
         }
         shape = key
