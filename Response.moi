@@ -1,4 +1,5 @@
-package mills.http
+package mills.web
+import mills.web.HttpError
 import moilang.library.net.http.HttpHeaders
 
 public class Response {
@@ -13,6 +14,11 @@ public class Response {
     }
     public method status(): int32 { return code }
     public method body(): string { return content }
+    public static method problem(error: HttpError): Response {
+        let reply = Response(error.code(),error.problem())
+        reply.headers = error.headers()
+        return reply
+    }
     public static method text(status: int32, body: string): Response {
         let reply = Response(status,body)
         reply.headers.add("Content-Type","text/plain; charset=utf-8")

@@ -1,7 +1,10 @@
 package tests
-import mills.http.Router
-import mills.http.Request
-import mills.http.Response
+import mills.web.HttpError
+import moilang.library.core.Result
+import moilang.library.core.Failure
+import mills.web.Router
+import mills.web.Request
+import mills.web.Response
 import moilang.library.net.http.HttpHeaders
 
 func echo(req: Request): Response { return Response.text(200,req.body) }
@@ -10,6 +13,9 @@ func main(): int {
     if !router.on("POST","/echo",echo) || router.on("POST","/echo",echo) { return 1 }
     if !router.on("HEAD","/echo",echo) { return 2 }
     let h = HttpHeaders()
+    if !router.handle("GET","/private",reject) { return 9 }
+    let denied = router.dispatch(Request("GET","/private","",h,""))
+    if denied.status() != 403 || denied.body() != "{\"title\":\"Forbidden\",\"status\":403}" { return 10 }
     let ok = router.dispatch(Request("POST","/echo","",h,"Olá"))
     if ok.status() != 200 || ok.body() != "Olá" || ok.headers.count() != 1 { return 3 }
     if router.on("GET","/late",echo) { return 4 }
@@ -19,4 +25,7 @@ func main(): int {
     if router.dispatch(Request("HEAD","/echo","",h,"no")).body() != "" { return 7 }
     if Response(204,"bad").body() != "" || Response(700,"bad").status() != 500 { return 8 }
     return 0
+}
+func reject(req: Request): Result<Response,HttpError> {
+    return Failure<HttpError>(HttpError(403,"confidential"))
 }

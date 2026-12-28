@@ -1,0 +1,14 @@
+package tests
+import mills.web.Headers
+func main(): int {
+    let h = Headers()
+    if !h.add("X-Id","a") || !h.add("Set-Cookie","a=1") || !h.add("set-cookie","b=2") { return 1 }
+    if h.add("x x","bad") || h.add("Location","a\r\nb") { return 2 }
+    if h.single("x-ID","") != "a" || h.single("SET-COOKIE","ambiguous") != "ambiguous" { return 3 }
+    let cookies = h.values("Set-Cookie")
+    if cookies.len() != 2 || cookies[1] != "b=2" { return 4 }
+    let snapshot = h.snapshot()
+    snapshot.add("X-Id","b")
+    if h.count() != 3 || snapshot.count() != 4 { return 5 }
+    return 0
+}

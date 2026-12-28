@@ -1,6 +1,12 @@
-package mills.http
-import mills.http.Request
-import mills.http.Response
+package mills.web
+import moilang.library.logging.Logger
+import moilang.library.logging.LogLevel
+import mills.web.HttpError
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+import mills.web.Request
+import mills.web.Response
 import moilang.library.collections.map.HashMap
 
 private class Route {
@@ -17,6 +23,11 @@ public class Router {
     private var index: HashMap<string,int32>
     private var allowed: HashMap<string,string>
     private var frozen: bool = false
+    private var logs: Logger[] = []
+    public method withLogger(logger: Logger): Router {
+        if !frozen { logs = [logger] }
+        return this
+    }
     public constructor() {
         index = HashMap<string,int32>((key: string) -> Router.hash(key))
         allowed = HashMap<string,string>((key: string) -> Router.hash(key))
@@ -44,7 +55,28 @@ public class Router {
         this.allowed.put(path,methods + verb)
         return true
     }
+    public method handle(verb: string, path: string, action: func(Request) -> Result<Response,HttpError>): bool {
+        return on(verb,path,(req: Request) -> {
+            let result = action(req)
+            return match result {
+                Success(reply) -> reply,
+                Failure(error) -> Response.problem(error)
+            }
+        })
+    }
     public method dispatch(req: Request): Response {
+        let response = routeRequest(req)
+        if logs.len() > 0 {
+            let code = response.status()
+            var level = LogLevel.info()
+            if code >= 500 { level = LogLevel.error() }
+            else if code >= 400 { level = LogLevel.warn() }
+            let digits: int32[] = [48 + code / 100,48 + (code / 10) % 10,48 + code % 10]
+            logs[0].log(level,"mills.web.response status=" + bytesText(digits))
+        }
+        return response
+    }
+    private method routeRequest(req: Request): Response {
         frozen = true
         if !valid(req.verb,req.path) { return Response(400,"") }
         let slot = this.index.get(req.verb + " " + req.path,-1)

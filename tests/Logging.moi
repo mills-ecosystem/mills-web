@@ -1,0 +1,23 @@
+package tests
+import mills.web.Router
+import mills.web.Response
+import mills.web.Request
+import moilang.library.net.http.HttpHeaders
+import moilang.library.logging.Logger
+import moilang.library.logging.LogLevel
+import moilang.library.logging.LogSink
+class Capture : LogSink {
+    public var messages: string[] = []
+    public method writeEvent(level: int32, message: string): void { messages.push(message) }
+}
+func main(): int {
+    let sink = Capture()
+    let router = Router().withLogger(Logger(LogLevel.warn(),sink))
+    router.on("GET","/ok",(req: Request) -> Response(200,"secret"))
+    let fields = HttpHeaders()
+    fields.add("Authorization","Bearer private")
+    router.dispatch(Request("GET","/ok","",fields,""))
+    router.dispatch(Request("GET","/private","token=secret",fields,"secret"))
+    if sink.messages.len() != 1 || sink.messages[0] != "mills.web.response status=404" { return 1 }
+    return 0
+}

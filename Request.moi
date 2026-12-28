@@ -1,4 +1,4 @@
-package mills.http
+package mills.web
 import moilang.library.net.http.HttpHeaders
 
 // The adapter provides an already parsed, normalized origin path and raw query.

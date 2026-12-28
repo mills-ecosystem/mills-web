@@ -1,5 +1,8 @@
 package compile
-import mills.http.Request
-import mills.http.Response
-import mills.http.Router
+import mills.web.Headers
+import mills.web.HttpError
+import mills.web.Cookies
+import mills.web.Request
+import mills.web.Response
+import mills.web.Router
 func main(): int { return 0 }

@@ -1,0 +1,15 @@
+package tests
+import mills.web.Cookies
+import moilang.library.net.http.HttpHeaders
+func main(): int {
+    let h = HttpHeaders()
+    h.add("Cookie","id=ab==; other=; token=123")
+    if Cookies.read(h,"id").valueOr("") != "ab==" || Cookies.read(h,"other").isNone() { return 1 }
+    h.add("Cookie","id=duplicate")
+    if Cookies.read(h,"id").isSome() || Cookies.read(h,"ID").isSome() { return 2 }
+    if Cookies.set(h,"bad name","v","Lax") || Cookies.set(h,"id","a; Secure","Lax") { return 3 }
+    if !Cookies.set(h,"__Host-session","abc","Strict") || !Cookies.clear(h,"old") { return 4 }
+    let lines = h.values("set-cookie")
+    if lines.len() != 2 || lines[0] != "__Host-session=abc; Path=/; Secure; HttpOnly; SameSite=Strict" { return 5 }
+    return 0
+}

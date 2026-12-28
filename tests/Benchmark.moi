@@ -1,7 +1,7 @@
 package tests
-import mills.http.Router
-import mills.http.Request
-import mills.http.Response
+import mills.web.Router
+import mills.web.Request
+import mills.web.Response
 import moilang.library.net.http.HttpHeaders
 
 func ok(req: Request): Response { return Response(200,req.body) }
