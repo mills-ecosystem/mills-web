@@ -1,0 +1,3 @@
+package compile
+import mills.headers.Headers
+func main(): int { return 0 }
