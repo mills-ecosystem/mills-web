@@ -1,6 +1,6 @@
 package sample
 import mills.core.Application
-import mills.di.Injector
+import mills.core.Injector
 import mills.web.Mapping
 import mills.web.HttpRequest
 import mills.web.HttpResponse

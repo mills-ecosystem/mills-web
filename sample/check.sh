@@ -5,7 +5,7 @@ compiler=${MOIL:-moil}
 work=$(mktemp -d "$PWD/sample/test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 2' HUP INT TERM
-printf 'root.package=sample\nlibrary.paths=../..,../../../mills-di,../../../mills-core\n' > "$work/moilang.properties"
+printf 'root.package=sample\nlibrary.paths=../..,../../../mills-core\n' > "$work/moilang.properties"
 (cd codegen && "$compiler" build Generate.moi -o "$work/generate.mlbc")
 generate() { "$compiler" "$work/generate.mlbc" run "$1"; }
 for input in sample/*.moi.in; do

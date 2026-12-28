@@ -1,5 +1,5 @@
 package sample
-import mills.di.Injector
+import mills.core.Injector
 import mills.web.Mapping
 import mills.web.Router
 import mills.web.HttpRoute

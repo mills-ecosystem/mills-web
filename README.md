@@ -16,7 +16,7 @@ class Users {
 }
 ```
 
-Use o Moil com suporte a `@CompilationTime`, `ParameterPack` e `moilang.properties`. A variável `MOIL` seleciona o executável e `MOIL_LIBRARY_ROOT` seleciona a biblioteca correspondente. Os exemplos usam os repositórios irmãos mills-core, mills-di e mills-persistence-database indicados nos arquivos de projeto.
+Use o Moil com suporte a `@CompilationTime`, `ParameterPack` e `moilang.properties`. A variável `MOIL` seleciona o executável e `MOIL_LIBRARY_ROOT` seleciona a biblioteca correspondente. Os exemplos usam os repositórios irmãos mills-core e mills-persistence-database indicados nos arquivos de projeto.
 
 ```sh
 ./sample/check.sh
@@ -24,7 +24,7 @@ Use o Moil com suporte a `@CompilationTime`, `ParameterPack` e `moilang.properti
 (cd sample && "${MOIL:-moil}" run Main.moi)
 ```
 
-O gerador resolve `@Service`, `@Repository` e `@Resource` por tipo concreto, ordena os construtores e rejeita ciclos, dependências ausentes e tipos duplicados. Declare um construtor com parâmetros nomeados e tipos simples ou deixe a classe sem dependências. O compilador especializa as fábricas de `mills.di.Injector` e os callbacks de `mills.web.Mapping` via `@CompilationTime`. Cada chamada a `WebApplication.install(router)` cria uma instância por classe e registra um lote. Confira o retorno booleano. Com um parâmetro de construtor `Database`, passe a conexão em `WebApplication.install(router, db)`. O chamador continua responsável por ela.
+O gerador resolve `@Service`, `@Repository` e `@Resource` por tipo concreto, ordena os construtores e rejeita ciclos, dependências ausentes e tipos duplicados. Declare um construtor com parâmetros nomeados e tipos simples ou deixe a classe sem dependências. O compilador especializa as fábricas de `mills.core.Injector` e os callbacks de `mills.web.Mapping` via `@CompilationTime`. Cada chamada a `WebApplication.install(router)` cria uma instância por classe e registra um lote. Confira o retorno booleano. Com um parâmetro de construtor `Database`, passe a conexão em `WebApplication.install(router, db)`. O chamador continua responsável por ela.
 
 Há macros GetMapping, PostMapping, PutMapping, PatchMapping, DeleteMapping, HeadMapping e OptionsMapping. O sufixo `"/"` usa a raiz do recurso. Os parâmetros seguem os nomes e a ordem do caminho. `/:id` exige string, `/:id:int32` exige int32. Um último parâmetro HttpRequest é opcional. Veja os demais tipos em Variáveis de caminho. A validação dos valores da rede continua no Router.
 
