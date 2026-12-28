@@ -1,0 +1,22 @@
+package tests
+import mills.http.Router
+import mills.http.Request
+import mills.http.Response
+import moilang.library.net.http.HttpHeaders
+
+func echo(req: Request): Response { return Response.text(200,req.body) }
+func main(): int {
+    let router = Router()
+    if !router.on("POST","/echo",echo) || router.on("POST","/echo",echo) { return 1 }
+    if !router.on("HEAD","/echo",echo) { return 2 }
+    let h = HttpHeaders()
+    let ok = router.dispatch(Request("POST","/echo","",h,"Olá"))
+    if ok.status() != 200 || ok.body() != "Olá" || ok.headers.count() != 1 { return 3 }
+    if router.on("GET","/late",echo) { return 4 }
+    let error = router.dispatch(Request("GET","/echo","",h,""))
+    if error.status() != 405 || error.headers.valueAt(0) != "POST, HEAD" { return 5 }
+    if router.dispatch(Request("GET","/missing","",h,"")).status() != 404 { return 6 }
+    if router.dispatch(Request("HEAD","/echo","",h,"no")).body() != "" { return 7 }
+    if Response(204,"bad").body() != "" || Response(700,"bad").status() != 500 { return 8 }
+    return 0
+}

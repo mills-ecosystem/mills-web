@@ -1,0 +1,18 @@
+package mills.http
+import moilang.library.net.http.HttpHeaders
+
+// The adapter provides an already parsed, normalized origin path and raw query.
+public class Request {
+    public var verb: string
+    public var path: string
+    public var query: string
+    public var headers: HttpHeaders
+    public var body: string
+    public constructor(action: string, route: string, search: string, fields: HttpHeaders, content: string) {
+        verb = action
+        path = route
+        query = search
+        headers = fields
+        body = content
+    }
+}

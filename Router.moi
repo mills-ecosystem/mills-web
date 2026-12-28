@@ -1,0 +1,67 @@
+package mills.http
+import mills.http.Request
+import mills.http.Response
+import moilang.library.collections.map.HashMap
+
+private class Route {
+    private var handle: func(Request) -> Response
+    public constructor(callback: func(Request) -> Response) { handle = callback }
+    public method call(req: Request): Response {
+        let callback = handle
+        return callback(req)
+    }
+}
+
+public class Router {
+    private var routes: Route[] = []
+    private var index: HashMap<string,int32>
+    private var allowed: HashMap<string,string>
+    private var frozen: bool = false
+    public constructor() {
+        index = HashMap<string,int32>((key: string) -> Router.hash(key))
+        allowed = HashMap<string,string>((key: string) -> Router.hash(key))
+    }
+    private static method hash(key: string): int32 {
+        var n = 0
+        for c in textBytes(key) { n = (n * 31 + c) & 2147483647 }
+        return n
+    }
+    private method valid(verb: string, path: string): bool {
+        let bytes = textBytes(path)
+        if verb == "" || bytes.len() == 0 || bytes[0] != 47 { return false }
+        for c in textBytes(verb) { if c < 65 || c > 90 { return false } }
+        for c in bytes { if c <= 32 || c == 127 || c == 63 || c == 35 { return false } }
+        return true
+    }
+    public method on(verb: string, path: string, callback: func(Request) -> Response): bool {
+        if frozen || !valid(verb,path) { return false }
+        let key = verb + " " + path
+        if this.index.contains(key) { return false }
+        this.index.put(key,routes.len())
+        routes.push(Route(callback))
+        var methods = this.allowed.get(path,"")
+        if methods != "" { methods = methods + ", " }
+        this.allowed.put(path,methods + verb)
+        return true
+    }
+    public method dispatch(req: Request): Response {
+        frozen = true
+        if !valid(req.verb,req.path) { return Response(400,"") }
+        let slot = this.index.get(req.verb + " " + req.path,-1)
+        if slot < 0 {
+            let methods = this.allowed.get(req.path,"")
+            if methods == "" { return Response(404,"") }
+            let error = Response(405,"")
+            error.headers.add("Allow",methods)
+            return error
+        }
+        let route = routes[slot]
+        let reply = route.call(req)
+        if req.verb == "HEAD" {
+            let empty = Response(reply.status(),"")
+            empty.headers = reply.headers
+            return empty
+        }
+        return reply
+    }
+}

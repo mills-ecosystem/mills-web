@@ -1,0 +1,5 @@
+package compile
+import mills.http.Request
+import mills.http.Response
+import mills.http.Router
+func main(): int { return 0 }

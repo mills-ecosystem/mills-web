@@ -1,0 +1,26 @@
+package mills.http
+import moilang.library.net.http.HttpHeaders
+
+public class Response {
+    private var code: int32
+    private var content: string
+    public var headers: HttpHeaders = HttpHeaders()
+    public constructor(status: int32, body: string) {
+        code = status
+        content = body
+        if code < 200 || code > 599 { code = 500 content = "" }
+        if code == 204 || code == 205 || code == 304 { content = "" }
+    }
+    public method status(): int32 { return code }
+    public method body(): string { return content }
+    public static method text(status: int32, body: string): Response {
+        let reply = Response(status,body)
+        reply.headers.add("Content-Type","text/plain; charset=utf-8")
+        return reply
+    }
+    public static method json(status: int32, encoded: string): Response {
+        let reply = Response(status,encoded)
+        reply.headers.add("Content-Type","application/json")
+        return reply
+    }
+}
