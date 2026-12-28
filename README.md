@@ -62,9 +62,27 @@ mv build/Routes.moi typed/Routes.moi
 
 O Moil verifica os campos e tipos do código gerado. No exemplo, `request.pathVariables.missing` falha na compilação, assim como atribuir o campo de ByName a um `int8`. O valor recebido pela rede é verificado durante o despacho. Em rotas registradas diretamente com `HttpRoute.POST("/:pathVar", ...)`, o tipo comum `HttpRequest` oferece `pathString("pathVar")` e `pathInt8("pathVar")`, que devolvem Option. A geração é necessária para acessar os campos por ponto.
 
-Para o mesmo método, o primeiro segmento diferente decide a prioridade. Um literal vence `int8`, que vence `string`, independentemente da ordem de registro. O segmento inteiro deve corresponder. `int8` aceita dígitos ASCII com sinal negativo opcional. `string` aceita qualquer segmento não vazio. Assim, `/127` seleciona ById, enquanto `/128` e `/ana` selecionam ByName.
+Para o mesmo método, o primeiro segmento diferente decide a prioridade. A ordem é literal, `uuid`, `bool`, `int8`, `int32`, `float64` e `string`, independentemente da ordem de registro. O segmento inteiro deve corresponder. `int8` aceita dígitos ASCII com sinal negativo opcional. `string` aceita qualquer segmento não vazio. Assim, `/127` seleciona ById, enquanto `/128` e `/ana` selecionam ByName.
 
 Cada variável ocupa um segmento completo e usa um identificador Moi único no caminho. Tipos desconhecidos e rotas equivalentes que só mudam o nome da variável invalidam o lote. Veja [Variables.moi](tests/Variables.moi) e [Generation.moi](tests/Generation.moi).
+
+### Conversões de segmentos
+
+O gerador e o roteador usam o mesmo padrão. Em `/data/:key:uuid/:price:float/:active:bool/:count:int32`, o campo `request.pathVariables.key` tem tipo `mills.web.Uuid`, e `request.pathVariables.price` tem tipo `moilang.library.math.Float64`.
+
+| Sufixo | Tipo gerado | Leitura direta | Valores |
+| --- | --- | --- | --- |
+| `:uuid` | Uuid | pathUuid | Hexadecimal 8-4-4-4-12, normalizado em minúsculas por text() |
+| `:bool` | bool | pathBool | true ou false |
+| `:int8` | int8 | pathInt8 | −128 a 127 |
+| `:int32` | int32 | pathInt32 | −2147483648 a 2147483647 |
+| `:float` ou `:float64` | Float64 | pathFloat64 | Decimal finito com fração e expoente opcionais |
+| `:string` ou sem sufixo | string | pathString | Segmento não vazio |
+
+A conversão decimal aceita sinal, ponto seguido por dígitos e expoente com e ou E. Limites de 64 bytes, 15 dígitos significativos e escala decimal efetiva de −308 a 308. O cálculo usa operações de Float64 e pode arredondar. Entradas fora dos limites podem corresponder à rota de texto.
+
+Em adaptadores próprios, `request.bindString("price","2.5","float")` converte e armazena o valor. Sem o terceiro argumento o valor permanece textual. Um tipo desconhecido ou valor inválido devolve `false` sem adicionar um campo. O roteador limpa os valores no início de cada despacho. Consulte [Codecs.moi](tests/Codecs.moi).
+
 
 O adaptador de transporte fornece caminho normalizado, query separada, HttpHeaders e corpo textual. Ele cuida de sockets, TLS, limites, enquadramento, validação do tráfego e serialização. O pacote não inicia um servidor. Os métodos aceitos usam letras maiúsculas. Registre HEAD explicitamente. O roteador evita corpo para HEAD e Response suprime o conteúdo de 204, 205 e 304. Response.json recebe JSON previamente codificado. Use uma instância por executor.
 

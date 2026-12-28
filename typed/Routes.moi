@@ -2,6 +2,8 @@ package typed
 import mills.web.HttpRequest
 import mills.web.HttpResponse
 import mills.web.HttpRoute
+import mills.web.Uuid
+import moilang.library.math.Float64
 
 public class ByIdVariables {
     public var pathVar: int8
@@ -53,6 +55,28 @@ public class MemberRequest {
     }
 }
 
+public class DataVariables {
+    public var key: Uuid
+    public var price: Float64
+    public var active: bool
+    public var count: int32
+    public constructor(input: HttpRequest) {
+        this.key = input.pathUuid("key").take()
+        this.price = input.pathFloat64("price").take()
+        this.active = input.pathBool("active").take()
+        this.count = input.pathInt32("count").take()
+    }
+}
+
+public class DataRequest {
+    public var raw: HttpRequest
+    public var pathVariables: DataVariables
+    public constructor(input: HttpRequest) {
+        raw = input
+        pathVariables = DataVariables(input)
+    }
+}
+
 public class Routes {
     public static method ById(handler: func(ByIdRequest) -> HttpResponse): HttpRoute {
         return HttpRoute.POST("/:pathVar:int8", (input: HttpRequest) -> handler(ByIdRequest(input)))
@@ -62,5 +86,8 @@ public class Routes {
     }
     public static method Member(handler: func(MemberRequest) -> HttpResponse): HttpRoute {
         return HttpRoute.GET("/teams/:team/:id:int8", (input: HttpRequest) -> handler(MemberRequest(input)))
+    }
+    public static method Data(handler: func(DataRequest) -> HttpResponse): HttpRoute {
+        return HttpRoute.GET("/data/:key:uuid/:price:float/:active:bool/:count:int32", (input: HttpRequest) -> handler(DataRequest(input)))
     }
 }

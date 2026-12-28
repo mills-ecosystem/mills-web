@@ -1,0 +1,23 @@
+package mills.web
+import moilang.library.core.Option
+
+// Canonical text form; accept all versions, including nil and max.
+public class Uuid {
+    private var value: string
+    private constructor(text: string) { value = text }
+    public method text(): string { return value }
+    public static method parse(text: string): Option<Uuid> {
+        let bytes = textBytes(text)
+        if bytes.len() != 36 { return Option<Uuid>() }
+        var i = 0
+        while i < 36 {
+            let c = bytes[i]
+            if i == 8 || i == 13 || i == 18 || i == 23 {
+                if c != 45 { return Option<Uuid>() }
+            } else if c >= 65 && c <= 70 { bytes[i] = c + 32 }
+            else if !(c >= 48 && c <= 57) && !(c >= 97 && c <= 102) { return Option<Uuid>() }
+            i = i + 1
+        }
+        return Option.of<Uuid>(Uuid(bytesText(bytes)))
+    }
+}

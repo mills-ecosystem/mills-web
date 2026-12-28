@@ -1,5 +1,7 @@
 package typed
 import typed.Routes
+import moilang.library.math.Float64
+import mills.web.Uuid
 import mills.web.Router
 import mills.web.HttpResponse
 import mills.web.HttpRequest
@@ -17,6 +19,14 @@ func main(): int {
             let name: string = request.pathVariables.pathVar
             return HttpResponse.Ok(name)
         }),
+        Routes.Data((request) -> {
+            let key: Uuid = request.pathVariables.key
+            let price: Float64 = request.pathVariables.price
+            let active: bool = request.pathVariables.active
+            let count: int32 = request.pathVariables.count
+            if active && count == 1024 && price.equal(Float64.fromInt64(5).divide(Float64.fromInt64(2))) { return HttpResponse.Ok(key.text()) }
+            return HttpResponse.BadRequest("data")
+        }),
         Routes.Member((request) -> {
             if request.pathVariables.id == 2 { return HttpResponse.Ok(request.pathVariables.team) }
             return HttpResponse.NotFound("member")
@@ -27,5 +37,7 @@ func main(): int {
     if router.dispatch(HttpRequest("POST","/ana","",h,"")).body() != "ana" { return 3 }
     if router.dispatch(HttpRequest("POST","/128","",h,"")).body() != "128" { return 4 }
     if router.dispatch(HttpRequest("GET","/teams/web/2","",h,"")).body() != "web" { return 5 }
+    let data = HttpRequest("GET","/data/DEADBEEF-abcd-1234-5678-abcdef012345/2.5/true/1024","",h,"")
+    if router.dispatch(data).body() != "deadbeef-abcd-1234-5678-abcdef012345" { return 6 }
     return 0
 }

@@ -1,0 +1,42 @@
+package tests
+import mills.web.PathCodec
+import mills.web.Uuid
+import mills.web.HttpRequest
+import mills.web.HttpRoute
+import mills.web.HttpResponse
+import mills.web.Router
+import moilang.library.net.http.HttpHeaders
+import moilang.library.math.Float64
+func main(): int {
+    if !PathCodec.decimal("-1.25e2").take().equal(Float64.fromInt64(-125)) { return 1 }
+    if Uuid.parse("DEADBEEF-abcd-1234-5678-abcdef012345").take().text() != "deadbeef-abcd-1234-5678-abcdef012345" { return 2 }
+    if PathCodec.integer("-2147483648").take() != -2147483648 { return 3 }
+    let req = HttpRequest("GET","/","",HttpHeaders(),"")
+    if !req.bindString("flag","false","bool") || req.pathBool("flag").take() { return 4 }
+    if req.bindString("id","abcd","uuid") || req.pathUuid("id").isSome() { return 5 }
+    if !req.bindString("amount","-.25","float64") || req.pathFloat64("amount").take().isZero() { return 6 }
+    if PathCodec.integer("2147483648").isSome() || PathCodec.integer("-2147483649").isSome() { return 7 }
+    let router = Router()
+    if !router.on(
+        HttpRoute.GET("/:v:uuid",(r: HttpRequest) -> HttpResponse.Ok("uuid")),
+        HttpRoute.GET("/:v:int32",(r: HttpRequest) -> HttpResponse.Ok("int32")),
+        HttpRoute.GET("/:v:int8",(r: HttpRequest) -> HttpResponse.Ok("int8")),
+        HttpRoute.GET("/:v:bool",(r: HttpRequest) -> HttpResponse.Ok("bool")),
+        HttpRoute.GET("/:v:float",(r: HttpRequest) -> HttpResponse.Ok("float")),
+        HttpRoute.GET("/:v",(r: HttpRequest) -> HttpResponse.Ok("string"))
+    ) { return 8 }
+    if router.on(HttpRoute.GET("/:x:float64",(r: HttpRequest) -> HttpResponse.Ok("duplicate"))) { return 9 }
+    let values = ["-128","999","1.25","false","DEADBEEF-abcd-1234-5678-abcdef012345","1e-2"]
+    let kinds = ["int8","int32","float","bool","uuid","float"]
+    var i = 0
+    for value in values {
+        req.path = "/" + value
+        if router.dispatch(req).body() != kinds[i] { return 10 + i }
+        i = i + 1
+    }
+    for value in ["1e","NaN","inf","1e999","-",".","1.2.3","deadbeef-abcd-1234-5678-abcdef01234x"] {
+        req.path = "/" + value
+        if router.dispatch(req).body() != "string" || req.pathFloat64("v").isSome() { return 20 }
+    }
+    return 0
+}

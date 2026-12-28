@@ -2,6 +2,8 @@ package compile
 import mills.web.HttpRoute
 import mills.web.RouteSource
 import mills.web.PathPattern
+import mills.web.PathCodec
+import mills.web.Uuid
 import mills.web.HttpResponse
 import mills.web.Headers
 import mills.web.HttpError
