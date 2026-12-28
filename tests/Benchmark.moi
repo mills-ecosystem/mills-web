@@ -1,15 +1,15 @@
 package tests
 import mills.web.Router
-import mills.web.Request
+import mills.web.HttpRequest
 import mills.web.Response
 import moilang.library.net.http.HttpHeaders
 
-func ok(req: Request): Response { return Response(200,req.body) }
+func ok(req: HttpRequest): Response { return Response(200,req.body) }
 func main(): int {
     let router = Router()
-    router.on("GET","/health",ok)
-    router.on("POST","/orders",ok)
-    let req = Request("POST","/orders","",HttpHeaders(),"{}")
+    router.register("GET","/health",ok)
+    router.register("POST","/orders",ok)
+    let req = HttpRequest("POST","/orders","",HttpHeaders(),"{}")
     var i = 0
     while i < 100000 {
         let result = router.dispatch(req)

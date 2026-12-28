@@ -1,0 +1,18 @@
+package tests
+import mills.web.RouteSource
+
+func main(): int {
+    let source = RouteSource()
+    if !source.add("Name","GET","/:pathVar") { return 1 }
+    if !source.add("Number","GET","/:pathVar:int8") { return 2 }
+    if source.add("Duplicate","GET","/:other:string") || source.emit("app") != "" { return 3 }
+    if RouteSource().add("Invalid","GET","/:id/:id") { return 4 }
+    if RouteSource().add("Invalid","GET","/:id:unknown") { return 5 }
+    if RouteSource().add("Invalid","GET","/:return") { return 6 }
+    if RouteSource().add("Invalid","GET","/bad\"/:id") { return 7 }
+    if RouteSource().add("Invalid","GET","/:") { return 8 }
+    if RouteSource().add("Invalid","GET","/a?b") { return 9 }
+    if RouteSource().add("Invalid","UNKNOWN","/:id") { return 10 }
+    if RouteSource().add("Bad.Name","POST","/:id") { return 11 }
+    return 0
+}

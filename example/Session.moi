@@ -1,5 +1,5 @@
 package example
-import mills.web.Request
+import mills.web.HttpRequest
 import mills.web.Response
 import mills.web.Router
 import mills.web.HttpError
@@ -10,7 +10,7 @@ import moilang.library.core.Result
 import moilang.library.core.Success
 import moilang.library.core.Failure
 
-func authenticate(req: Request, jwt: Jwt, now: int64): Result<Response,HttpError> {
+func authenticate(req: HttpRequest, jwt: Jwt, now: int64): Result<Response,HttpError> {
     let cookie = Cookies.read(req.headers,"__Host-session")
     let claims = jwt.verify(cookie.valueOr(""),now)
     if claims.isNone() { return Failure<HttpError>(HttpError(401,"invalid session")) }
@@ -23,12 +23,12 @@ func main(): int {
     let jwt = Jwt(textBytes("0123456789abcdef0123456789abcdef"),"site","account")
     let token = jwt.issue("{\"iss\":\"site\",\"aud\":\"account\",\"sub\":\"ana\",\"exp\":120}",100)
     let router = Router()
-    router.handle("GET","/session",(req: Request) -> authenticate(req,jwt,100))
+    router.handle("GET","/session",(req: HttpRequest) -> authenticate(req,jwt,100))
     let fields = HttpHeaders()
-    let missing = router.dispatch(Request("GET","/session","",fields,""))
+    let missing = router.dispatch(HttpRequest("GET","/session","",fields,""))
     if missing.status() != 401 || missing.headers.valueAt(0) != "application/problem+json" { return 1 }
     fields.add("Cookie","__Host-session=" + token)
-    let ok = router.dispatch(Request("GET","/session","",fields,""))
+    let ok = router.dispatch(HttpRequest("GET","/session","",fields,""))
     if ok.status() != 200 { return 2 }
     return 0
 }

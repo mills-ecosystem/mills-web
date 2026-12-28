@@ -1,0 +1,66 @@
+package typed
+import mills.web.HttpRequest
+import mills.web.HttpResponse
+import mills.web.HttpRoute
+
+public class ByIdVariables {
+    public var pathVar: int8
+    public constructor(input: HttpRequest) {
+        this.pathVar = input.pathInt8("pathVar").take()
+    }
+}
+
+public class ByIdRequest {
+    public var raw: HttpRequest
+    public var pathVariables: ByIdVariables
+    public constructor(input: HttpRequest) {
+        raw = input
+        pathVariables = ByIdVariables(input)
+    }
+}
+
+public class ByNameVariables {
+    public var pathVar: string
+    public constructor(input: HttpRequest) {
+        this.pathVar = input.pathString("pathVar").take()
+    }
+}
+
+public class ByNameRequest {
+    public var raw: HttpRequest
+    public var pathVariables: ByNameVariables
+    public constructor(input: HttpRequest) {
+        raw = input
+        pathVariables = ByNameVariables(input)
+    }
+}
+
+public class MemberVariables {
+    public var team: string
+    public var id: int8
+    public constructor(input: HttpRequest) {
+        this.team = input.pathString("team").take()
+        this.id = input.pathInt8("id").take()
+    }
+}
+
+public class MemberRequest {
+    public var raw: HttpRequest
+    public var pathVariables: MemberVariables
+    public constructor(input: HttpRequest) {
+        raw = input
+        pathVariables = MemberVariables(input)
+    }
+}
+
+public class Routes {
+    public static method ById(handler: func(ByIdRequest) -> HttpResponse): HttpRoute {
+        return HttpRoute.POST("/:pathVar:int8", (input: HttpRequest) -> handler(ByIdRequest(input)))
+    }
+    public static method ByName(handler: func(ByNameRequest) -> HttpResponse): HttpRoute {
+        return HttpRoute.POST("/:pathVar", (input: HttpRequest) -> handler(ByNameRequest(input)))
+    }
+    public static method Member(handler: func(MemberRequest) -> HttpResponse): HttpRoute {
+        return HttpRoute.GET("/teams/:team/:id:int8", (input: HttpRequest) -> handler(MemberRequest(input)))
+    }
+}

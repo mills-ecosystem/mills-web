@@ -1,0 +1,68 @@
+package tests
+import mills.web.HttpRoute
+import mills.web.HttpRequest
+import mills.web.HttpResponse
+import mills.web.Router
+import moilang.library.net.http.HttpHeaders
+
+func numeric(req: HttpRequest): HttpResponse {
+    let id: int8 = req.pathInt8("param").take()
+    if id == -128 { return HttpResponse.Ok("min") }
+    if id == 127 { return HttpResponse.Ok("max") }
+    if id == 0 { return HttpResponse.Ok("zero") }
+    return HttpResponse.Ok("numeric")
+}
+func named(req: HttpRequest): HttpResponse {
+    return HttpResponse.Ok("name=" + req.pathString("param").take())
+}
+func fixed(req: HttpRequest): HttpResponse { return HttpResponse.Ok("fixed") }
+func main(): int {
+    let router = Router()
+    if router.on(HttpRoute.GET("/x/:a:int8",fixed),HttpRoute.GET("/x/:b:int8",fixed)) { return 1 }
+    if router.on(HttpRoute.GET("/:a:int8/:a",fixed)) { return 2 }
+    if router.on(HttpRoute.GET("/:a:other",fixed)) { return 3 }
+    if !router.on(
+        HttpRoute.POST("/:param:int8",numeric),
+        HttpRoute.POST("/:param",named),
+        HttpRoute.POST("/42",fixed),
+        HttpRoute.GET("/x/:param:int8",numeric),
+        HttpRoute.GET("/x/:param",named),
+        HttpRoute.GET("/teams/:team/:id:int8",(req: HttpRequest) -> {
+            if req.pathInt8("id").take() != -7 { return HttpResponse.BadRequest("id") }
+            return HttpResponse.Ok(req.pathString("team").take())
+        })
+    ) { return 4 }
+    if router.on(HttpRoute.POST("/:other",fixed)) { return 5 }
+    let req = HttpRequest("POST","/-128","",HttpHeaders(),"")
+    if router.dispatch(req).body() != "min" { return 6 }
+    req.path = "/127"
+    if router.dispatch(req).body() != "max" { return 7 }
+    req.path = "/0"
+    if router.dispatch(req).body() != "zero" { return 8 }
+    for value in ["128","-129","ana","-","12x","99999999999999999999"] {
+        req.path = "/" + value
+        if router.dispatch(req).body() != "name=" + value || req.pathInt8("param").isSome() { return 9 }
+    }
+    req.path = "/42"
+    if router.dispatch(req).body() != "fixed" || req.pathString("param").isSome() { return 10 }
+    req.path = "/"
+    if router.dispatch(req).status() != 404 { return 11 }
+    req.verb = "GET"
+    req.path = "/x/12"
+    if router.dispatch(req).body() != "numeric" { return 12 }
+    req.path = "/teams/blue/-7"
+    if router.dispatch(req).body() != "blue" { return 13 }
+    req.path = "/teams/blue/128"
+    if router.dispatch(req).status() != 404 { return 14 }
+    req.path = "/12"
+    let reply = router.dispatch(req)
+    if reply.status() != 405 || reply.headers.values("Allow")[0] != "POST" { return 15 }
+    var n = -128
+    while n <= 127 {
+        req.path = "/x/${n}"
+        let response = router.dispatch(req)
+        if response.status() != 200 || req.pathInt8("param").take() != n { return 16 }
+        n = n + 1
+    }
+    return 0
+}

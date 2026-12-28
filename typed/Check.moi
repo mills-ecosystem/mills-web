@@ -1,0 +1,31 @@
+package typed
+import typed.Routes
+import mills.web.Router
+import mills.web.HttpResponse
+import mills.web.HttpRequest
+import moilang.library.net.http.HttpHeaders
+
+func main(): int {
+    let router = Router()
+    if !router.on(
+        Routes.ById((request) -> {
+            let id: int8 = request.pathVariables.pathVar
+            if id == 7 { return HttpResponse.Ok(request.raw.body) }
+            return HttpResponse.NotFound("unknown")
+        }),
+        Routes.ByName((request) -> {
+            let name: string = request.pathVariables.pathVar
+            return HttpResponse.Ok(name)
+        }),
+        Routes.Member((request) -> {
+            if request.pathVariables.id == 2 { return HttpResponse.Ok(request.pathVariables.team) }
+            return HttpResponse.NotFound("member")
+        })
+    ) { return 1 }
+    let h = HttpHeaders()
+    if router.dispatch(HttpRequest("POST","/7","",h,"saved")).body() != "saved" { return 2 }
+    if router.dispatch(HttpRequest("POST","/ana","",h,"")).body() != "ana" { return 3 }
+    if router.dispatch(HttpRequest("POST","/128","",h,"")).body() != "128" { return 4 }
+    if router.dispatch(HttpRequest("GET","/teams/web/2","",h,"")).body() != "web" { return 5 }
+    return 0
+}

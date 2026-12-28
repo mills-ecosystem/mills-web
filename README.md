@@ -1,12 +1,70 @@
 # Mills Web
 
-Pacote `mills.web`. Roteamento em memória por método e caminho exato, com Request e Response. Registre os handlers antes do primeiro dispatch. A tabela de rotas fica congelada no primeiro uso. Uma segunda tabela mantém a lista de métodos para respostas 405.
+O pacote `mills.web` registra uma ou mais rotas em uma chamada a `Router.on(batch: HttpRoute...): bool`. Cada rota reúne método, caminho e um handler que recebe `HttpRequest` e devolve o enum `HttpResponse`.
 
 ```moi
 let router = Router()
-router.on("GET","/health",(req: Request) -> Response.text(200,"ok"))
-let reply = router.dispatch(Request("GET","/health","",HttpHeaders(),""))
+let value = "orders"
+let registered = router.on(
+    HttpRoute.POST("/${value}", (request: HttpRequest) -> {
+        if request.body == "" { return HttpResponse.BadRequest("Pedido vazio") }
+        return HttpResponse.SeeOther("/orders/7")
+    }),
+    HttpRoute.GET("/orders/7", (request: HttpRequest) -> HttpResponse.Ok("Pedido 7")),
+    HttpRoute.GET("/orders/8", (request: HttpRequest) -> HttpResponse.NotFound("Pedido ausente"))
+)
 ```
+
+O caminho `"/${value}"` é interpolado no registro. O roteador procura primeiro a combinação exata de método e caminho. Há construtores para GET, POST, PUT, PATCH, DELETE, HEAD e OPTIONS. Use `router.on(routes...)` para expandir um array de rotas. Veja o [teste executável](tests/Typed.moi).
+
+Confira o retorno antes de iniciar a aplicação. Um lote vazio, um caminho inválido ou uma combinação de método e caminho repetida no lote ou na tabela faz a chamada devolver `false` sem registrar nenhuma das novas rotas. O primeiro `dispatch` congela a tabela e os registros seguintes devolvem `false`. A validação do lote ocorre apenas no registro. Rotas literais usam um índice direto. O roteador só divide o caminho em segmentos se a busca exata falhar e houver rotas com variáveis. Os padrões são analisados no registro e agrupados pelo primeiro segmento literal ou por raiz variável.
+
+`dispatch` devolve uma `Response` com status, cabeçalhos e corpo. `SeeOther` exige um destino não vazio e produz 303 com Location. Um destino vazio ou rejeitado por HttpHeaders gera um erro 500. Use `HttpResponse.Custom(reply)` para preservar uma resposta com cabeçalhos próprios e `HttpResponse.Problem(error)` para um HttpError.
+
+Ao migrar, troque `Request` por `HttpRequest`. A assinatura anterior `router.on(verb,path,callback)` passou para `router.register(verb,path,callback)` e continua aceitando handlers que devolvem `Response`.
+
+## Variáveis de caminho
+
+Declare as rotas uma vez em [plan/Generate.moi](plan/Generate.moi). O segmento `/:pathVar` é uma string. Use `/:pathVar:int8` para selecionar valores de −128 a 127.
+
+```moi
+let routes = RouteSource()
+if !routes.add("ById","POST","/:pathVar:int8") { return 1 }
+if !routes.add("ByName","POST","/:pathVar") { return 2 }
+Console.print(routes.emit("typed"))
+```
+
+Na aplicação, importe `typed.Routes`. Cada método gerado cria um `HttpRoute.POST` com o caminho declarado. O compilador infere o tipo de `request` a partir do método. Os campos ficam em `request.pathVariables` e o pedido original em `request.raw`.
+
+```moi
+let registered = router.on(
+    Routes.ById((request) -> {
+        let id: int8 = request.pathVariables.pathVar
+        if id == 7 { return HttpResponse.Ok(request.raw.body) }
+        return HttpResponse.NotFound("unknown")
+    }),
+    Routes.ByName((request) -> {
+        let name: string = request.pathVariables.pathVar
+        return HttpResponse.Ok(name)
+    })
+)
+```
+
+Execute a geração antes de compilar, inclusive em CI. O exemplo completo em [typed/Check.moi](typed/Check.moi) também combina duas variáveis em `/teams/:team/:id:int8`.
+
+```sh
+set -e
+mkdir -p build
+(cd plan && moil run Generate.moi > ../build/Routes.moi)
+mv build/Routes.moi typed/Routes.moi
+(cd typed && moil build Check.moi --opt speed -o ../build/check.mlbc && moil run Check.moi)
+```
+
+O Moil verifica os campos e tipos do código gerado. No exemplo, `request.pathVariables.missing` falha na compilação, assim como atribuir o campo de ByName a um `int8`. O valor recebido pela rede é verificado durante o despacho. Em rotas registradas diretamente com `HttpRoute.POST("/:pathVar", ...)`, o tipo comum `HttpRequest` oferece `pathString("pathVar")` e `pathInt8("pathVar")`, que devolvem Option. A geração é necessária para acessar os campos por ponto.
+
+Para o mesmo método, o primeiro segmento diferente decide a prioridade. Um literal vence `int8`, que vence `string`, independentemente da ordem de registro. O segmento inteiro deve corresponder. `int8` aceita dígitos ASCII com sinal negativo opcional. `string` aceita qualquer segmento não vazio. Assim, `/127` seleciona ById, enquanto `/128` e `/ana` selecionam ByName.
+
+Cada variável ocupa um segmento completo e usa um identificador Moi único no caminho. Tipos desconhecidos e rotas equivalentes que só mudam o nome da variável invalidam o lote. Veja [Variables.moi](tests/Variables.moi) e [Generation.moi](tests/Generation.moi).
 
 O adaptador de transporte fornece caminho normalizado, query separada, HttpHeaders e corpo textual. Ele cuida de sockets, TLS, limites, enquadramento, validação do tráfego e serialização. O pacote não inicia um servidor. Os métodos aceitos usam letras maiúsculas. Registre HEAD explicitamente. O roteador evita corpo para HEAD e Response suprime o conteúdo de 204, 205 e 304. Response.json recebe JSON previamente codificado. Use uma instância por executor.
 
@@ -52,15 +110,15 @@ func requireUser(found: bool): Result<void,HttpError> {
 
 code aceita 400 a 599 e converte valores inválidos em 500. message contém o diagnóstico interno. problem emite JSON com status e título públicos fixos. headers retorna Content-Type application/problem+json, Cache-Control no-store e desafio Bearer para 401. O adaptador pode acrescentar outros campos específicos, como Allow em uma resposta 405. Nunca exponha message ao cliente.
 
-Use Router.handle para converter uma falha tipada em resposta HTTP. Use Router.on quando o handler já devolve Response.
+Use Router.handle para converter uma falha tipada em resposta HTTP. Use Router.register quando o handler já devolve Response.
 
 ```moi
-func reject(req: Request): Result<Response,HttpError> {
+func reject(req: HttpRequest): Result<Response,HttpError> {
     return Failure<HttpError>(HttpError(403,"private diagnostic"))
 }
 ```
 
-Registre com `router.handle("GET","/private",reject)`. O corpo devolvido contém apenas o status e o título. Os tipos Request, Response, Router, HttpError, Cookies e Headers ficam no mesmo pacote `mills.web`.
+Registre com `router.handle("GET","/private",reject)`. O corpo devolvido contém apenas o status e o título. Os tipos HttpRequest, Response, Router, HttpError, Cookies e Headers ficam no mesmo pacote `mills.web`.
 
 ## Logs
 
@@ -81,4 +139,4 @@ mkdir -p build
 
 O registro valida os métodos e caminhos antes de indexá-los. Uma chave existente já tem formato válido. Quando não há correspondência, o roteador valida a entrada para distinguir 400 de 404 e 405.
 
-Em três execuções alternadas após aquecimento, [Benchmark.moi](tests/Benchmark.moi) realizou 100 mil despachos POST em memória. A mediana de tempo real caiu de 2,82 s para 2,04 s no macOS ARM64 com Moil 0.0.0-dev e otimização speed. O teste reutiliza o pedido e cria uma resposta a cada chamada. Não inclui parsing de rede, TLS ou sockets.
+Na API de baixo nível, em três execuções alternadas após aquecimento, [Benchmark.moi](tests/Benchmark.moi) realizou 100 mil despachos POST em memória. A mediana de tempo real caiu de 2,82 s para 2,04 s no macOS ARM64 com Moil 0.0.0-dev e otimização speed. O teste reutiliza o pedido e cria uma resposta a cada chamada. Não inclui parsing de rede, TLS ou sockets.

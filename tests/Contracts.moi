@@ -3,31 +3,31 @@ import mills.web.HttpError
 import moilang.library.core.Result
 import moilang.library.core.Failure
 import mills.web.Router
-import mills.web.Request
+import mills.web.HttpRequest
 import mills.web.Response
 import moilang.library.net.http.HttpHeaders
 
-func echo(req: Request): Response { return Response.text(200,req.body) }
+func echo(req: HttpRequest): Response { return Response.text(200,req.body) }
 func main(): int {
     let router = Router()
-    if !router.on("POST","/echo",echo) || router.on("POST","/echo",echo) { return 1 }
-    if !router.on("HEAD","/echo",echo) { return 2 }
+    if !router.register("POST","/echo",echo) || router.register("POST","/echo",echo) { return 1 }
+    if !router.register("HEAD","/echo",echo) { return 2 }
     let h = HttpHeaders()
     if !router.handle("GET","/private",reject) { return 9 }
-    let denied = router.dispatch(Request("GET","/private","",h,""))
+    let denied = router.dispatch(HttpRequest("GET","/private","",h,""))
     if denied.status() != 403 || denied.body() != "{\"title\":\"Forbidden\",\"status\":403}" { return 10 }
-    let ok = router.dispatch(Request("POST","/echo","",h,"Olá"))
+    let ok = router.dispatch(HttpRequest("POST","/echo","",h,"Olá"))
     if ok.status() != 200 || ok.body() != "Olá" || ok.headers.count() != 1 { return 3 }
-    if router.on("GET","/late",echo) { return 4 }
-    let error = router.dispatch(Request("GET","/echo","",h,""))
+    if router.register("GET","/late",echo) { return 4 }
+    let error = router.dispatch(HttpRequest("GET","/echo","",h,""))
     if error.status() != 405 || error.headers.valueAt(0) != "POST, HEAD" { return 5 }
-    if router.dispatch(Request("GET","/missing","",h,"")).status() != 404 { return 6 }
-    if router.dispatch(Request("HEAD","/echo","",h,"no")).body() != "" { return 7 }
+    if router.dispatch(HttpRequest("GET","/missing","",h,"")).status() != 404 { return 6 }
+    if router.dispatch(HttpRequest("HEAD","/echo","",h,"no")).body() != "" { return 7 }
     if Response(204,"bad").body() != "" || Response(700,"bad").status() != 500 { return 8 }
-    if router.dispatch(Request("GET","/x?bad","",h,"")).status() != 400 { return 11 }
-    if router.dispatch(Request("GET /private","/","",h,"")).status() != 400 { return 12 }
+    if router.dispatch(HttpRequest("GET","/x?bad","",h,"")).status() != 400 { return 11 }
+    if router.dispatch(HttpRequest("GET /private","/","",h,"")).status() != 400 { return 12 }
     return 0
 }
-func reject(req: Request): Result<Response,HttpError> {
+func reject(req: HttpRequest): Result<Response,HttpError> {
     return Failure<HttpError>(HttpError(403,"confidential"))
 }

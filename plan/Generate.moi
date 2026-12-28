@@ -1,0 +1,12 @@
+package plan
+import mills.web.RouteSource
+import moilang.library.io.Console
+
+func main(): int {
+    let routes = RouteSource()
+    if !routes.add("ById","POST","/:pathVar:int8") { return 1 }
+    if !routes.add("ByName","POST","/:pathVar") { return 2 }
+    if !routes.add("Member","GET","/teams/:team/:id:int8") { return 3 }
+    Console.print(routes.emit("typed"))
+    return 0
+}

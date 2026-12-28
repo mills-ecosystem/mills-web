@@ -1,0 +1,49 @@
+package tests
+import mills.web.HttpRoute
+import mills.web.HttpRequest
+import mills.web.HttpResponse
+import mills.web.Router
+import mills.web.Response
+import moilang.library.net.http.HttpHeaders
+
+func ready(request: HttpRequest): HttpResponse { return HttpResponse.Ok("ready") }
+
+func main(): int {
+    let router = Router()
+    let value = "orders"
+    if router.on() { return 5 }
+    if router.on(HttpRoute.GET("/health",ready),HttpRoute.GET("/health",ready)) { return 6 }
+    if router.on(HttpRoute.GET("/health",ready),HttpRoute.POST("invalid",ready)) { return 7 }
+    if !router.on(HttpRoute.GET("/health",ready)) { return 8 }
+    if router.on(HttpRoute.GET("/orders",ready),HttpRoute.GET("/health",ready)) { return 9 }
+    let extras = [HttpRoute.OPTIONS("/info",ready),HttpRoute.PATCH("/info",ready)]
+    let registered = router.on(
+        HttpRoute.POST("/${value}", (request: HttpRequest) -> {
+            if request.body == "" { return HttpResponse.NotFound("missing") }
+            if request.body == "saved" { return HttpResponse.SeeOther("/orders/7") }
+            return HttpResponse.Ok(request.body)
+        }),
+        HttpRoute.GET("/orders", (request: HttpRequest) -> HttpResponse.Json("[]")),
+        HttpRoute.HEAD("/orders",ready),
+        HttpRoute.DELETE("/orders/7", (request: HttpRequest) -> HttpResponse.NoContent),
+        extras...
+    )
+    if !registered { return 1 }
+    let h = HttpHeaders()
+    let ok = router.dispatch(HttpRequest("POST","/orders","",h,"hello"))
+    if ok.status() != 200 || ok.body() != "hello" { return 2 }
+    let missing = router.dispatch(HttpRequest("POST","/orders","",h,""))
+    if missing.status() != 404 || missing.body() != "missing" { return 3 }
+    let redirect = router.dispatch(HttpRequest("POST","/orders","",h,"saved"))
+    if redirect.status() != 303 || redirect.body() != "" || redirect.headers.values("Location")[0] != "/orders/7" { return 4 }
+    if router.dispatch(HttpRequest("GET","/orders","",h,"")).body() != "[]" { return 10 }
+    if router.dispatch(HttpRequest("HEAD","/orders","",h,"")).body() != "" { return 11 }
+    if router.dispatch(HttpRequest("DELETE","/orders/7","",h,"")).status() != 204 { return 12 }
+    let unsupported = router.dispatch(HttpRequest("PUT","/orders","",h,""))
+    if unsupported.status() != 405 || unsupported.headers.values("Allow")[0] != "POST, GET, HEAD" { return 13 }
+    if router.on(HttpRoute.PUT("/late",ready),HttpRoute.GET("/late",ready)) { return 14 }
+    if Response.from(HttpResponse.SeeOther("/x\r\nX: bad")).status() != 500 { return 15 }
+    if router.dispatch(HttpRequest("GET","/health","",h,"")).body() != "ready" { return 16 }
+    if router.dispatch(HttpRequest("PATCH","/info","",h,"")).body() != "ready" { return 17 }
+    return 0
+}
