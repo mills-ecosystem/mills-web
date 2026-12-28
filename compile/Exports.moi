@@ -1,0 +1,3 @@
+package compile
+import mills.http.errors.HttpError
+func main(): int { return 0 }

@@ -1,0 +1,19 @@
+package tests
+import mills.http.errors.HttpError
+import moilang.library.core.Result
+import moilang.library.core.Success
+import moilang.library.core.Failure
+func load(): Result<string,HttpError> { return Failure<HttpError>(HttpError(401,"private detail")) }
+func check(e: HttpError): int {
+    if e.problem() != "{\"title\":\"Unauthorized\",\"status\":401}" { return 1 }
+    if e.headers().count() != 3 || e.message() != "private detail" { return 2 }
+    if HttpError(200,"").code() != 500 { return 3 }
+    return 0
+}
+func main(): int {
+    let result = load()
+    return match result {
+        Success(value) -> 4,
+        Failure(error) -> check(error)
+    }
+}
