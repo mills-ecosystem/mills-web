@@ -27,6 +27,9 @@ func main(): int {
             if active && count == 1024 && price.equal(Float64.fromInt64(5).divide(Float64.fromInt64(2))) { return HttpResponse.Ok(key.text()) }
             return HttpResponse.BadRequest("data")
         }),
+        Routes.Pair((request) -> {
+            return HttpResponse.Ok(request.pathVariables.first.text() + "/" + request.pathVariables.second.text())
+        }),
         Routes.Member((request) -> {
             if request.pathVariables.id == 2 { return HttpResponse.Ok(request.pathVariables.team) }
             return HttpResponse.NotFound("member")
@@ -39,5 +42,7 @@ func main(): int {
     if router.dispatch(HttpRequest("GET","/teams/web/2","",h,"")).body() != "web" { return 5 }
     let data = HttpRequest("GET","/data/DEADBEEF-abcd-1234-5678-abcdef012345/2.5/true/1024","",h,"")
     if router.dispatch(data).body() != "deadbeef-abcd-1234-5678-abcdef012345" { return 6 }
+    let pair = HttpRequest("GET","/pair/01arz3ndektsv4rrffq69g5fav/fzzzzzzzzzzzz","",h,"")
+    if router.dispatch(pair).body() != "01ARZ3NDEKTSV4RRFFQ69G5FAV/FZZZZZZZZZZZZ" { return 7 }
     return 0
 }

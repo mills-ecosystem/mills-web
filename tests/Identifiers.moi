@@ -1,0 +1,21 @@
+package tests
+import mills.web.Uuid
+import mills.web.UuidVersion
+import mills.web.Ulid
+import mills.web.Tsid
+
+func main(): int {
+    let random = [255,255,255,255,255,255,255,255,255,255]
+    let id = Uuid.create(UuidVersion.V7,281474976710655,random).take()
+    if !id.isVersion(UuidVersion.V7) || id.text() != "ffffffff-ffff-7fff-bfff-ffffffffffff" { return 1 }
+    let v4 = Uuid.create(UuidVersion.V4,0,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]).take()
+    if v4.text() != "00000000-0000-4000-8000-000000000000" || !v4.isVersion(UuidVersion.V4) { return 2 }
+    if Ulid.create(281474976710655,random).take().text() != "7ZZZZZZZZZZZZZZZZZZZZZZZZZ" { return 3 }
+    if Tsid.create(5975883311103,1023,4095).take().text() != "FZZZZZZZZZZZZ" { return 4 }
+    if Tsid.create(1577836800000,0,0).take().text() != "0000000000000" { return 5 }
+    if Tsid.parse("G000000000000").isSome() || Ulid.parse("80000000000000000000000000").isSome() { return 6 }
+    if Uuid.create(UuidVersion.V4,0,random).isSome() || Uuid.create(UuidVersion.V7,-1,random).isSome() { return 7 }
+    if Ulid.create(0,[0,0,0,0,0,0,0,0,0,256]).isSome() || Tsid.create(1577836800000,1024,0).isSome() { return 8 }
+    if Tsid.parse("000000000000I").isSome() || Ulid.parse("0000000000000000000000000O").isSome() { return 9 }
+    return 0
+}

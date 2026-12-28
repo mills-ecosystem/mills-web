@@ -3,6 +3,8 @@ import mills.web.HttpRequest
 import mills.web.HttpResponse
 import mills.web.HttpRoute
 import mills.web.Uuid
+import mills.web.Ulid
+import mills.web.Tsid
 import moilang.library.math.Float64
 
 public class ByIdVariables {
@@ -77,6 +79,24 @@ public class DataRequest {
     }
 }
 
+public class PairVariables {
+    public var first: Ulid
+    public var second: Tsid
+    public constructor(input: HttpRequest) {
+        this.first = input.pathUlid("first").take()
+        this.second = input.pathTsid("second").take()
+    }
+}
+
+public class PairRequest {
+    public var raw: HttpRequest
+    public var pathVariables: PairVariables
+    public constructor(input: HttpRequest) {
+        raw = input
+        pathVariables = PairVariables(input)
+    }
+}
+
 public class Routes {
     public static method ById(handler: func(ByIdRequest) -> HttpResponse): HttpRoute {
         return HttpRoute.POST("/:pathVar:int8", (input: HttpRequest) -> handler(ByIdRequest(input)))
@@ -89,5 +109,8 @@ public class Routes {
     }
     public static method Data(handler: func(DataRequest) -> HttpResponse): HttpRoute {
         return HttpRoute.GET("/data/:key:uuid/:price:float/:active:bool/:count:int32", (input: HttpRequest) -> handler(DataRequest(input)))
+    }
+    public static method Pair(handler: func(PairRequest) -> HttpResponse): HttpRoute {
+        return HttpRoute.GET("/pair/:first:ulid/:second:tsid", (input: HttpRequest) -> handler(PairRequest(input)))
     }
 }

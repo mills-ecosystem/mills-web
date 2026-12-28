@@ -8,6 +8,7 @@ func main(): int {
     if !routes.add("ByName","POST","/:pathVar") { return 2 }
     if !routes.add("Member","GET","/teams/:team/:id:int8") { return 3 }
     if !routes.add("Data","GET","/data/:key:uuid/:price:float/:active:bool/:count:int32") { return 4 }
+    if !routes.add("Pair","GET","/pair/:first:ulid/:second:tsid") { return 5 }
     Console.print(routes.emit("typed"))
     return 0
 }

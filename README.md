@@ -62,7 +62,7 @@ mv build/Routes.moi typed/Routes.moi
 
 O Moil verifica os campos e tipos do código gerado. No exemplo, `request.pathVariables.missing` falha na compilação, assim como atribuir o campo de ByName a um `int8`. O valor recebido pela rede é verificado durante o despacho. Em rotas registradas diretamente com `HttpRoute.POST("/:pathVar", ...)`, o tipo comum `HttpRequest` oferece `pathString("pathVar")` e `pathInt8("pathVar")`, que devolvem Option. A geração é necessária para acessar os campos por ponto.
 
-Para o mesmo método, o primeiro segmento diferente decide a prioridade. A ordem é literal, `uuid`, `bool`, `int8`, `int32`, `float64` e `string`, independentemente da ordem de registro. O segmento inteiro deve corresponder. `int8` aceita dígitos ASCII com sinal negativo opcional. `string` aceita qualquer segmento não vazio. Assim, `/127` seleciona ById, enquanto `/128` e `/ana` selecionam ByName.
+Para o mesmo método, o primeiro segmento diferente decide a prioridade. A ordem é literal, `tsid`, `ulid`, `uuid`, `bool`, `int8`, `int32`, `float64` e `string`, independentemente da ordem de registro. O segmento inteiro deve corresponder. `int8` aceita dígitos ASCII com sinal negativo opcional. `string` aceita qualquer segmento não vazio. Assim, `/127` seleciona ById, enquanto `/128` e `/ana` selecionam ByName.
 
 Cada variável ocupa um segmento completo e usa um identificador Moi único no caminho. Tipos desconhecidos e rotas equivalentes que só mudam o nome da variável invalidam o lote. Veja [Variables.moi](tests/Variables.moi) e [Generation.moi](tests/Generation.moi).
 
@@ -72,6 +72,8 @@ O gerador e o roteador usam o mesmo padrão. Em `/data/:key:uuid/:price:float/:a
 
 | Sufixo | Tipo gerado | Leitura direta | Valores |
 | --- | --- | --- | --- |
+| `:ulid` | Ulid | pathUlid | 26 caracteres Base32 de Crockford |
+| `:tsid` | Tsid | pathTsid | 13 caracteres Base32 de Crockford |
 | `:uuid` | Uuid | pathUuid | Hexadecimal 8-4-4-4-12, normalizado em minúsculas por text() |
 | `:bool` | bool | pathBool | true ou false |
 | `:int8` | int8 | pathInt8 | −128 a 127 |
@@ -82,6 +84,23 @@ O gerador e o roteador usam o mesmo padrão. Em `/data/:key:uuid/:price:float/:a
 A conversão decimal aceita sinal, ponto seguido por dígitos e expoente com e ou E. Limites de 64 bytes, 15 dígitos significativos e escala decimal efetiva de −308 a 308. O cálculo usa operações de Float64 e pode arredondar. Entradas fora dos limites podem corresponder à rota de texto.
 
 Em adaptadores próprios, `request.bindString("price","2.5","float")` converte e armazena o valor. Sem o terceiro argumento o valor permanece textual. Um tipo desconhecido ou valor inválido devolve `false` sem adicionar um campo. O roteador limpa os valores no início de cada despacho. Consulte [Codecs.moi](tests/Codecs.moi).
+
+### Criação de identificadores
+
+```moi
+let randomId = Uuid.create(UuidVersion.V4,0,random16)
+let orderedId = Uuid.create(UuidVersion.V7,unixMs,random10)
+let eventId = Ulid.create(unixMs,eventRandom10)
+let sequenceId = Tsid.create(unixMs,node,counter)
+```
+
+Cada chamada devolve Option. Verifique a presença antes de usar `take()`. Todos os tipos oferecem `parse(text)` e `text()`. Use `id.isVersion(UuidVersion.V7)` para verificar a versão e a variante de um UUID recebido. A rota `:uuid` aceita qualquer versão no formato hexadecimal com hífens.
+
+- [UUID conforme RFC 9562](https://www.rfc-editor.org/rfc/rfc9562.html) usa 16 bytes para V4 e ignora o tempo. V7 usa 10 bytes e 48 bits de milissegundos Unix. A biblioteca escreve os bits da versão e da variante.
+- [ULID](https://github.com/ulid/spec) usa 48 bits de milissegundos Unix e 10 bytes aleatórios. O resultado contém 26 caracteres Base32 de Crockford.
+- [TSID](https://github.com/f4b6a3/tsid-creator) usa 42 bits de milissegundos desde 2020-01-01 UTC, nó de 0 a 1023 e contador de 0 a 4095. O resultado contém 13 caracteres. O argumento unixMs sempre usa a época Unix. A aplicação deve coordenar nós e contadores para evitar repetir a mesma combinação no mesmo milissegundo.
+
+Forneça novos bytes aleatórios de uma fonte segura da aplicação a cada criação de UUID ou ULID. Os arrays são `int32[]` com valores de 0 a 255. Entradas inválidas devolvem Option vazio. A criação não mantém estado global nem garante ordem entre IDs no mesmo milissegundo. Os vetores fixos de [Identifiers.moi](tests/Identifiers.moi) servem apenas para testes.
 
 
 O adaptador de transporte fornece caminho normalizado, query separada, HttpHeaders e corpo textual. Ele cuida de sockets, TLS, limites, enquadramento, validação do tráfego e serialização. O pacote não inicia um servidor. Os métodos aceitos usam letras maiúsculas. Registre HEAD explicitamente. O roteador evita corpo para HEAD e Response suprime o conteúdo de 204, 205 e 304. Response.json recebe JSON previamente codificado. Use uma instância por executor.

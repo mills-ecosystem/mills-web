@@ -4,6 +4,8 @@ import moilang.library.text.Strings
 import mills.web.HttpRequest
 import mills.web.PathCodec
 import mills.web.Uuid
+import mills.web.Ulid
+import mills.web.Tsid
 
 // One compiled template per dynamic route. Kinds are ordered by specificity.
 public class PathPattern {
@@ -43,6 +45,8 @@ public class PathPattern {
         if kinds[i] == 2 { return "float64" }
         if kinds[i] == 5 { return "bool" }
         if kinds[i] == 6 { return "uuid" }
+        if kinds[i] == 7 { return "ulid" }
+        if kinds[i] == 8 { return "tsid" }
         if kinds[i] == 1 { return "string" }
         return ""
     }
@@ -53,7 +57,7 @@ public class PathPattern {
             if !Strings.startsWith(part,":") {
                 if kinds.len() == 0 { bucket = "/" + part }
                 key = key + "/" + part
-                kinds.push(7)
+                kinds.push(9)
                 parts.push(part)
             } else {
                 let bytes = textBytes(part)
@@ -67,7 +71,7 @@ public class PathPattern {
                 if !MetaNames.isIdentifier(label) { return }
                 var j = 0
                 while j < kinds.len() {
-                    if kinds[j] != 7 && parts[j] == label { return }
+                    if kinds[j] != 9 && parts[j] == label { return }
                     j = j + 1
                 }
                 if part == ":" + label + ":int8" {
@@ -86,6 +90,12 @@ public class PathPattern {
                 } else if part == ":" + label + ":uuid" {
                     kinds.push(6)
                     key = key + "/:uuid"
+                } else if part == ":" + label + ":ulid" {
+                    kinds.push(7)
+                    key = key + "/:ulid"
+                } else if part == ":" + label + ":tsid" {
+                    kinds.push(8)
+                    key = key + "/:tsid"
                 } else if part == ":" + label || part == ":" + label + ":string" {
                     kinds.push(1)
                     key = key + "/:string"
@@ -100,10 +110,12 @@ public class PathPattern {
         if values.len() != kinds.len() { return false }
         var i = 0
         while i < kinds.len() {
-            if kinds[i] == 7 {
+            if kinds[i] == 9 {
                 if parts[i] != values[i] { return false }
             } else if values[i] == "" { return false }
             else if kinds[i] == 6 { if Uuid.parse(values[i]).isNone() { return false } }
+            else if kinds[i] == 7 { if Ulid.parse(values[i]).isNone() { return false } }
+            else if kinds[i] == 8 { if Tsid.parse(values[i]).isNone() { return false } }
             else if kinds[i] == 5 { if values[i] != "true" && values[i] != "false" { return false } }
             else if kinds[i] == 4 || kinds[i] == 3 {
                 let parsed = PathCodec.integer(values[i])
@@ -129,7 +141,7 @@ public class PathPattern {
             if kinds[i] == 4 {
                 let n = PathCodec.integer(values[i]).take()
                 req.bindInt8(parts[i],narrow[n + 128])
-            } else if kinds[i] != 7 { req.bindString(parts[i],values[i],typeName(i)) }
+            } else if kinds[i] != 9 { req.bindString(parts[i],values[i],typeName(i)) }
             i = i + 1
         }
     }
