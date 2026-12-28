@@ -4,7 +4,7 @@ import mills.web.Response
 import mills.web.Router
 import mills.web.HttpError
 import mills.web.Cookies
-import mills.jwt.Jwt
+import mills.security.web.jwt.Jwt
 import moilang.library.net.http.HttpHeaders
 import moilang.library.core.Result
 import moilang.library.core.Success

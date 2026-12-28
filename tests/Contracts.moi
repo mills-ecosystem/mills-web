@@ -24,6 +24,8 @@ func main(): int {
     if router.dispatch(Request("GET","/missing","",h,"")).status() != 404 { return 6 }
     if router.dispatch(Request("HEAD","/echo","",h,"no")).body() != "" { return 7 }
     if Response(204,"bad").body() != "" || Response(700,"bad").status() != 500 { return 8 }
+    if router.dispatch(Request("GET","/x?bad","",h,"")).status() != 400 { return 11 }
+    if router.dispatch(Request("GET /private","/","",h,"")).status() != 400 { return 12 }
     return 0
 }
 func reject(req: Request): Result<Response,HttpError> {

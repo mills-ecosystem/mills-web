@@ -10,7 +10,7 @@ let reply = router.dispatch(Request("GET","/health","",HttpHeaders(),""))
 
 O adaptador de transporte fornece caminho normalizado, query separada, HttpHeaders e corpo textual. Ele cuida de sockets, TLS, limites, enquadramento, validação do tráfego e serialização. O pacote não inicia um servidor. Os métodos aceitos usam letras maiúsculas. Registre HEAD explicitamente. O roteador evita corpo para HEAD e Response suprime o conteúdo de 204, 205 e 304. Response.json recebe JSON previamente codificado. Use uma instância por executor.
 
-O exemplo opcional [Session.moi](example/Session.moi) combina cookies, JWT e falhas tipadas. Com mills-jwt ao lado deste repositório, execute `(cd example && moil run Session.moi)`. Os testes e o pacote principal dependem apenas da biblioteca padrão.
+O exemplo opcional [Session.moi](example/Session.moi) combina cookies, JWT e falhas tipadas. Com mills-security-web ao lado deste repositório, execute `(cd example && moil run Session.moi)`. Os testes e o pacote principal dependem apenas da biblioteca padrão.
 
 ## Headers
 
@@ -76,3 +76,9 @@ mkdir -p build
 ```
 
 [Licença Apache 2.0](LICENSE)
+
+## Custo do despacho
+
+O registro valida os métodos e caminhos antes de indexá-los. Uma chave existente já tem formato válido. Quando não há correspondência, o roteador valida a entrada para distinguir 400 de 404 e 405.
+
+Em três execuções alternadas após aquecimento, [Benchmark.moi](tests/Benchmark.moi) realizou 100 mil despachos POST em memória. A mediana de tempo real caiu de 2,82 s para 2,04 s no macOS ARM64 com Moil 0.0.0-dev e otimização speed. O teste reutiliza o pedido e cria uma resposta a cada chamada. Não inclui parsing de rede, TLS ou sockets.

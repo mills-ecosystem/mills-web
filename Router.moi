@@ -78,9 +78,10 @@ public class Router {
     }
     private method routeRequest(req: Request): Response {
         frozen = true
-        if !valid(req.verb,req.path) { return Response(400,"") }
         let slot = this.index.get(req.verb + " " + req.path,-1)
         if slot < 0 {
+            // Registered keys contain exactly one space and were validated by on().
+            if !valid(req.verb,req.path) { return Response(400,"") }
             let methods = this.allowed.get(req.path,"")
             if methods == "" { return Response(404,"") }
             let error = Response(405,"")
