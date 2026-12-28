@@ -1,0 +1,3 @@
+package compile
+import mills.cookies.Cookies
+func main(): int { return 0 }
